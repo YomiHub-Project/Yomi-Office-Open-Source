@@ -18,7 +18,7 @@ Hạn chế đã biết: tệp Excel lớn mở bằng engine Native trên Note 
 ## Cấu trúc
 
 ```
-tests/
+test/tests/
 ├── android/
 │   ├── device-note9/          ảnh tự động trên Galaxy Note 9 (trang chủ, quét thiết bị, A.I, selftest, DeX, TV)
 │   │   └── manual/            ảnh kiểm thử thủ công (Word, Excel, PowerPoint, PDF, MathType, CamScanner, cài đặt A.I, Free Claude Code, cập nhật, DeX, chia sẻ nhanh)
