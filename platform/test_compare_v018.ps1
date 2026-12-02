@@ -386,7 +386,7 @@ try {
 
   if (-not $SkipFeatureTest) {
     Say '=== [2] Windows Feature & Web UI Verification ==='
-    $convIn = Join-Path $TESTS 'AGC_letter_to_Hai_Long_15_Sep.docx'
+    $convIn = (Get-ChildItem -LiteralPath $TESTS -Filter *.docx | Sort-Object Name | Select-Object -First 1).FullName
     $convOut = Join-Path $BLD 'conv_test.pdf'
     Remove-Item $convOut -Force -EA SilentlyContinue
     $pc = Start-Process $oosExe -ArgumentList "--convert `"$convIn`" `"$convOut`"" -Wait -PassThru

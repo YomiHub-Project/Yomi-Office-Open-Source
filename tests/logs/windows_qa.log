@@ -1,0 +1,66 @@
+[19:22:50] === [1] Windows Artifact & Installer Verification ===
+[19:22:50] PASS [Matrix] All 25 Windows deliverables :: missing=
+[19:23:13] PASS [ARM64] WebView2Loader arm64 + edition.txt :: hashMatch=True edition=Win10-11-ARM64
+[19:23:39] PASS [APPX] Authenticode signature :: status=UnknownError subj=CN=OfficeOpenSourceDev
+[19:24:15] PASS [Installer] Win7-8.1-x86 -Setup.exe /S + msi=false :: exit=0 reg=True(0.1.8) noMsiFlag=True exe=True ver=0.1.8 msi=False
+[19:24:51] PASS [Installer] Win7-8.1-x64 -Setup.exe /S + msi=false :: exit=0 reg=True(0.1.8) noMsiFlag=True exe=True ver=0.1.8 msi=False
+[19:25:25] PASS [Installer] Win10-11-x86 -Setup.exe /S + msi=false :: exit=0 reg=True(0.1.8) noMsiFlag=True exe=True ver=0.1.8 msi=False
+[19:25:57] PASS [Installer] Win10-11-x64 -Setup.exe /S + msi=false :: exit=0 reg=True(0.1.8) noMsiFlag=True exe=True ver=0.1.8 msi=False
+[19:25:57] === [2] Windows Feature & Web UI Verification ===
+[19:26:14] PASS [Feature] LOK --convert DOCX->PDF :: exit=0 pdf=112045 B
+[19:26:30] PASS [Feature] POST /api/scan_office :: found=5000 files
+[19:26:30] FAIL [Feature] Web #selftest via Chrome headless :: browser=chrome.exe matched=False
+[19:26:31] FAIL [Feature] Screenshot #tool=devscan :: 05_ui_devscan.png
+[19:26:31] FAIL [Feature] Screenshot #new=pdf :: 06_ui_pdf.png
+[19:26:32] FAIL [Feature] Screenshot #new=mathtype :: 07_ui_mathtype.png
+[19:26:32] FAIL [Feature] Screenshot #tool=scan :: 08_ui_camscanner.png
+[19:26:32] FAIL [Feature] Screenshot #tool=ai :: 09_ui_ai_freeclaude.png
+[19:26:33] === [3] Test Office (23 files) Side-by-Side Comparison ===
+[19:26:33] [01/23] Testing test-doc-01.doc (921 KB)
+[19:27:07] FAIL [Compare] test-doc-01.doc :: yomi=False title=test-doc-01.doc - Yomi-Office Open Source msOffice=True size=942592
+[19:27:09] [02/23] Testing test-doc-02.docx (369 KB)
+[19:27:35] PASS [Compare] test-doc-02.docx :: yomi=True title=test-doc-02.docx - Yomi-Office Open Source msOffice=True size=378072
+[19:27:37] [03/23] Testing test-doc-03.xlsm (750 KB)
+[19:27:56] PASS [Compare] test-doc-03.xlsm :: yomi=True title=test-doc-03.xlsm - Yomi-Office Open Source msOffice=True size=767510
+[19:27:57] [04/23] Testing test-doc-04.xlsm (939 KB)
+[19:28:16] PASS [Compare] test-doc-04.xlsm :: yomi=True title=test-doc-04.xlsm - Yomi-Office Open Source msOffice=True size=961658
+[19:28:17] [05/23] Testing test-doc-05.xlsm (939 KB)
+[19:28:33] PASS [Compare] test-doc-05.xlsm :: yomi=True title=test-doc-05.xlsm - Yomi-Office Open Source msOffice=True size=961997
+[19:28:34] [06/23] Testing test-doc-06.xlsm (15,480 KB)
+[19:29:25] FAIL [Compare] test-doc-06.xlsm :: yomi=False title=Đang mở test-doc-06.xlsm msOffice=False size=15851594
+[19:29:26] [07/23] Testing test-doc-07.pptx (706 KB)
+[19:29:43] PASS [Compare] test-doc-07.pptx :: yomi=True title=test-doc-07.pptx - Yomi-Office Open Source msOffice=True size=722655
+[19:29:44] [08/23] Testing test-doc-08.pptx (2,540 KB)
+[19:29:52] PASS [Compare] test-doc-08.pptx :: yomi=True title=test-doc-08.pptx - Yomi-Office Open Source msOffice=True size=2600908
+[19:29:54] [09/23] Testing test-doc-09.pptx (1,964 KB)
+[19:30:02] PASS [Compare] test-doc-09.pptx :: yomi=True title=test-doc-09.pptx - Yomi-Office Open Source msOffice=True size=2010726
+[19:30:03] [10/23] Testing test-doc-10.pptx (3,324 KB)
+[19:30:11] PASS [Compare] test-doc-10.pptx :: yomi=True title=test-doc-10.pptx - Yomi-Office Open Source msOffice=True size=3404010
+[19:30:13] [11/23] Testing test-doc-11.pptx (5,652 KB)
+[19:30:21] PASS [Compare] test-doc-11.pptx :: yomi=True title=test-doc-11.pptx - Yomi-Office Open Source msOffice=True size=5787304
+[19:30:22] [12/23] Testing test-doc-12.pptx (3,932 KB)
+[19:30:30] PASS [Compare] test-doc-12.pptx :: yomi=True title=test-doc-12.pptx - Yomi-Office Open Source msOffice=True size=4026198
+[19:30:31] [13/23] Testing test-doc-13.pptx (1,781 KB)
+[19:30:41] PASS [Compare] test-doc-13.pptx :: yomi=True title=test-doc-13.pptx - Yomi-Office Open Source msOffice=True size=1823471
+[19:30:42] [14/23] Testing test-doc-14.pptx (874 KB)
+[19:30:50] PASS [Compare] test-doc-14.pptx :: yomi=True title=test-doc-14.pptx - Yomi-Office Open Source msOffice=True size=894526
+[19:30:52] [15/23] Testing test-doc-15.pptx (1,766 KB)
+[19:31:01] PASS [Compare] test-doc-15.pptx :: yomi=True title=test-doc-15.pptx - Yomi-Office Open Source msOffice=True size=1808712
+[19:31:02] [16/23] Testing test-doc-16.docx (33 KB)
+[19:31:28] PASS [Compare] test-doc-16.docx :: yomi=True title=test-doc-16.docx - Yomi-Office Open Source msOffice=True size=34026
+[19:31:30] [17/23] Testing test-doc-17.docx (271,474 KB)
+[19:32:29] PASS [Compare] test-doc-17.docx :: yomi=True title=test-doc-17.docx - Yomi-Office Open Source msOffice=True size=277989156
+[19:32:30] [18/23] Testing test-doc-18.xlsx (6,716 KB)
+[19:33:11] FAIL [Compare] test-doc-18.xlsx :: yomi=False title=Đang mở test-doc-18.xlsx msOffice=True size=6876891
+[19:33:13] [19/23] Testing test-doc-19.pptx (48 KB)
+[19:33:22] PASS [Compare] test-doc-19.pptx :: yomi=True title=test-doc-19.pptx - Yomi-Office Open Source msOffice=True size=49250
+[19:33:24] [20/23] Testing test-doc-20.pptx (48 KB)
+[19:33:32] PASS [Compare] test-doc-20.pptx :: yomi=True title=test-doc-20.pptx - Yomi-Office Open Source msOffice=True size=49250
+[19:33:34] [21/23] Testing test-doc-21.pptx (48 KB)
+[19:33:42] PASS [Compare] test-doc-21.pptx :: yomi=True title=test-doc-21.pptx - Yomi-Office Open Source msOffice=True size=49250
+[19:33:44] [22/23] Testing test-doc-22.pptx (1,058 KB)
+[19:33:53] PASS [Compare] test-doc-22.pptx :: yomi=True title=test-doc-22.pptx - Yomi-Office Open Source msOffice=True size=1083675
+[19:33:55] [23/23] Testing test-doc-23.xlsx (10,808 KB)
+[19:34:06] PASS [Compare] test-doc-23.xlsx :: yomi=True title=test-doc-23.xlsx - Yomi-Office Open Source msOffice=True size=11067625
+[19:34:08] PASS [Video] windows_v018_qa.mp4 :: size=18,087,984 B
+[19:34:08] DONE: 30 PASS, 9 FAIL -> <project>\v018\coord\windows_qa_report.md

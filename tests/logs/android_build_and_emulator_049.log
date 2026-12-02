@@ -1,0 +1,160 @@
+[16:02:20] PROJ=<project> OUT=<workspace>\output\v0.1.8
+[16:02:20] web build universal -> dist
+node : [icons] missing: options, chart-
+At <workspace>\Office Open Source 
+Project\v018\src\platform\build_v018_android.ps1:18 char:5
++     node tools/build.js --profile=$($p[0]) --out=$($p[1])$Suffix 2>&1 ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([icons] missing: options, chart-:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[es5] babel per-file: 1 transformed, 84 cached, 13367ms
+build ok: icons=322 app.js=2144KB app.css=131KB in 71735ms
+[16:04:10]   exit=0 109s index=True
+[16:04:10] web build modern -> dist-modern
+node : [icons] missing: options, chart-
+At <workspace>\Office Open Source 
+Project\v018\src\platform\build_v018_android.ps1:18 char:5
++     node tools/build.js --profile=$($p[0]) --out=$($p[1])$Suffix 2>&1 ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([icons] missing: options, chart-:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+build ok: icons=322 app.js=1874KB app.css=131KB in 12090ms
+[16:04:23]   exit=0 13s index=True
+[16:04:23] web build legacy -> dist-legacy
+node : [icons] missing: options, chart-
+At <workspace>\Office Open Source 
+Project\v018\src\platform\build_v018_android.ps1:18 char:5
++     node tools/build.js --profile=$($p[0]) --out=$($p[1])$Suffix 2>&1 ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([icons] missing: options, chart-:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[es5] babel per-file: 0 transformed, 85 cached, 1482ms
+build ok: icons=322 app.js=2144KB app.css=131KB in 22448ms
+[16:04:46]   exit=0 23s index=True
+> Task :app:mergeModernReleaseResources UP-TO-DATE
+> Task :app:packageModernReleaseResources UP-TO-DATE
+> Task :app:parseModernReleaseLocalResources UP-TO-DATE
+> Task :app:createModernReleaseCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksModernRelease UP-TO-DATE
+> Task :app:processModernReleaseMainManifest UP-TO-DATE
+> Task :app:processModernReleaseManifest UP-TO-DATE
+> Task :app:processModernReleaseManifestForPackage UP-TO-DATE
+> Task :app:processModernReleaseResources UP-TO-DATE
+> Task :app:compileModernReleaseJavaWithJavac UP-TO-DATE
+> Task :app:mergeModernReleaseArtProfile UP-TO-DATE
+> Task :app:expandModernReleaseArtProfileWildcards UP-TO-DATE
+> Task :app:mergeModernReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :app:processModernReleaseJavaRes NO-SOURCE
+> Task :app:mergeModernReleaseJavaResource UP-TO-DATE
+> Task :app:minifyModernReleaseWithR8 UP-TO-DATE
+> Task :app:compileModernReleaseArtProfile UP-TO-DATE
+> Task :app:mergeModernReleaseShaders UP-TO-DATE
+> Task :app:compileModernReleaseShaders NO-SOURCE
+> Task :app:generateModernReleaseAssets UP-TO-DATE
+> Task :app:mergeModernReleaseAssets
+> Task :app:packageAndroid8Release
+> Task :app:compressModernReleaseAssets
+> Task :app:shrinkModernReleaseRes UP-TO-DATE
+> Task :app:optimizeModernReleaseResources UP-TO-DATE
+> Task :app:collectModernReleaseDependencies UP-TO-DATE
+> Task :app:sdkModernReleaseDependencyData UP-TO-DATE
+> Task :app:validateSigningModernRelease UP-TO-DATE
+> Task :app:writeModernReleaseAppMetadata UP-TO-DATE
+> Task :app:writeModernReleaseSigningConfigVersions UP-TO-DATE
+> Task :app:packageModernRelease
+> Task :app:createLegacyReleaseApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleLegacyRelease
+> Task :app:createAndroid8ReleaseApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleAndroid8Release
+> Task :app:createModernReleaseApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleModernRelease
+
+BUILD SUCCESSFUL in 8m 30s
+115 actionable tasks: 9 executed, 106 up-to-date
+[16:15:09] gradle exit=0 (9 phút)
+[16:15:13] APK Yomi-Office-Open-Source-0.1.8-Android6-7-arm64-v8a.apk    84.6 MB | package: name='com.officeopensource.office_open_source' versionCode='18012' versionName='0.1.8-android6' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15' | sdkVersion:'23' | application-label:'Yomi-Office Open Source' | native-code: 'arm64-v8a'
+[16:15:13] APK Yomi-Office-Open-Source-0.1.8-Android6-7-armeabi-v7a.apk   77.1 MB | package: name='com.officeopensource.office_open_source' versionCode='18011' versionName='0.1.8-android6' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15' | sdkVersion:'23' | application-label:'Yomi-Office Open Source' | native-code: 'armeabi-v7a'
+[16:15:14] APK Yomi-Office-Open-Source-0.1.8-Android6-7-x86_64.apk       91.4 MB | package: name='com.officeopensource.office_open_source' versionCode='18013' versionName='0.1.8-android6' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15' | sdkVersion:'23' | application-label:'Yomi-Office Open Source' | native-code: 'x86_64'
+[16:15:14] APK Yomi-Office-Open-Source-0.1.8-Android8-9-arm64-v8a.apk    87.5 MB | package: name='com.officeopensource.office_open_source' versionCode='18022' versionName='0.1.8-android8' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15' | sdkVersion:'26' | application-label:'Yomi-Office Open Source' | native-code: 'arm64-v8a'
+[16:15:27] APK Yomi-Office-Open-Source-0.1.8-Android8-9-armeabi-v7a.apk   79.9 MB | package: name='com.officeopensource.office_open_source' versionCode='18021' versionName='0.1.8-android8' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15' | sdkVersion:'26' | application-label:'Yomi-Office Open Source' | native-code: 'armeabi-v7a'
+[16:15:33] APK Yomi-Office-Open-Source-0.1.8-Android8-9-x86_64.apk       94.2 MB | package: name='com.officeopensource.office_open_source' versionCode='18023' versionName='0.1.8-android8' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15' | sdkVersion:'26' | application-label:'Yomi-Office Open Source' | native-code: 'x86_64'
+[16:15:34] APK Yomi-Office-Open-Source-0.1.8-Android10plus-arm64-v8a.apk   85.9 MB | package: name='com.officeopensource.office_open_source' versionCode='18032' versionName='0.1.8-android10' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15' | sdkVersion:'29' | application-label:'Yomi-Office Open Source' | native-code: 'arm64-v8a'
+[16:15:34] APK Yomi-Office-Open-Source-0.1.8-Android10plus-armeabi-v7a.apk   78.3 MB | package: name='com.officeopensource.office_open_source' versionCode='18031' versionName='0.1.8-android10' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15' | sdkVersion:'29' | application-label:'Yomi-Office Open Source' | native-code: 'armeabi-v7a'
+[16:15:34] APK Yomi-Office-Open-Source-0.1.8-Android10plus-x86_64.apk    92.6 MB | package: name='com.officeopensource.office_open_source' versionCode='18033' versionName='0.1.8-android10' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15' | sdkVersion:'29' | application-label:'Yomi-Office Open Source' | native-code: 'x86_64'
+[16:15:34] XONG
+===== Android 6.0 (API 23) — video đầy đủ trên APK cuối =====
+[16:16:01] PASS  emulator start (OOS_Android6_API23) emulator-5554
+[16:16:19] PASS  boot completed 
+[16:16:45] Thiết bị: Android SDK built for x86_64 — Android 6.0 (API 23) — CPU x86_64,x86
+[16:16:45] PASS  chọn bộ cài phù hợp Yomi-Office-Open-Source-0.1.8-Android6-7-x86_64.apk
+[16:16:52] đang quay video emulator (từng đoạn 175 s) → C:\Users\<user>\AppData\Local\Temp\oos_seg_emu_android6_final
+[16:18:02] PASS  cài đặt Yomi-Office-Open-Source-0.1.8-Android6-7-x86_64.apk (91.4 MB) Performing Push Install 	pkg: /data/local/tmp/Yomi-Office-Open-Source-0.1.8-Android6-7-x86_64.apk Success <workspace>\output\v0.1.8\Android\Yomi-Office-Open-Source-0.1.8-Android6-7-x86_64.apk: 1 file pushed, 0 skipped. 1.5 MB/s (95822762 bytes in 60.728s) (70s)
+[16:18:02] PASS  phiên bản 0.1.8 versionName=0.1.8-android6 versionCode=18013 primaryCpuAbi=x86_64
+[16:18:22] đã đưa 5 tệp lên /sdcard/Documents/YomiTest
+[16:18:56] PASS  ảnh: màn hình chính 
+[16:19:33] PASS  ảnh: quét tệp Office trên thiết bị 
+[16:19:33] PASS  quét tệp Office: tìm thấy tệp kiểm thử OOSDEVSCAN | 8 files | word=2 excel=4 ppt=2
+[16:19:55] PASS  ảnh: Trợ lý A.I 
+[16:20:44]    OOSTEST PASS | env: host=android @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | env: WebAssembly (OCR Tesseract) | no (native/upgrade WebView) @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | env: IndexedDB @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | excel: open @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | excel: formulas | 25000 ; 8000 ; Thước ; 1,234.50 ; lỗi ; 8333 ; 2 @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | excel: undo/redo @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | excel: XLSX save→load | 4892 bytes @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | excel: CSV export | 153 bytes @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | word: open @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | word: DOCX save→load (tiếng Việt) | 4124 bytes @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | ppt: open + new slides @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | ppt: PPTX save→load | 13461 bytes @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | pdf: create + open + extract text | 2 pages @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | pdf: export DOCX | 1681 bytes @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | mathtype: KaTeX render @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | ai offline: soát lỗi tiếng Việt | Công ty không đạt mục tiêu vì xử lý chậm. @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | ai offline: từ khóa | kinh doanh, chiến lược, mở rộng @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | ocr: vie+eng offline | Văn bản tiếng Việt OCR (13574ms) @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 excel: gõ trực tiếp vào ô (không bấm đúp) | B3 = Hà Nội, con trỏ xuống 4 @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 excel: hàm mới (CHISQ.DIST, CONFIDENCE.T, PIVOTBY, T.INV.2T) | 0.442175 ; 0.284197 ; 2.0096 ; 4 @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 VBA: chạy macro (vòng lặp, Range, WorksheetFunction, Dictionary) | I1=385, I2=Việt Nam 1,234.5 @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 VBA: lưu .xlsm → mở lại giữ macro | 7208 bytes, 3 mô-đun @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 ODF: .ods / .odt / .odp lưu → mở lại | 2451/2840/2389 bytes @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 RTF: tiếng Việt + định dạng khứ hồi | 232 bytes @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 Word: thước kẻ khớp lề trang | lệch 0.00px @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 PowerPoint: bấm vào khung và gõ chữ | Gõ được chữ @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 Phông: tích hợp + chuyển mã TCVN3/VNI | 31 phông @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 Định dạng: .xml 2003 / SYLK / DIF / Word XML / MHT | 2216/455/1037/7148/481 @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 VBA: Class module + ThisWorkbook + mã ASCII an toàn cho MS Office | Xin chào lớp|TW:1|Class1 · x = (
+[16:20:44]    OOSTEST PASS | v006 JSA (WPS): mẫu Jsa-vibcoding chạy trên mô hình Excel | bỏ qua (WebView < 49 không có Proxy) @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 AutoXL: thư viện LAMBDA A.* (MatrixFun/AutoXL) | 29 hàm; AutoXL 0.1.2 @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v006 Word VBA: macro Word + lưu .docm → mở lại | Xin chào Việt NamHai · 7338 bytes @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v007 A.I: chế độ Web (ChatGPT/Gemini/Copilot/Claude/DeepSeek/Grok/AI Hay) + khóa API (thêm Grok, Azure/Copilot, OpenHay) | 7 dịch vụ web, 13 nhà cung cấp API @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v007 Cập nhật phần mềm: đọc Drive + MediaFire, version.json, chọn đúng bộ cài | 6/6 phiên bản chọn đúng bộ cài; Drive 2 mục; MediaFire OK @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v007 Đọc sách: EPUB (mục lục, ảnh) + FB2 + TXT | EPUB 2 chương/2 mục lục · FB2 
+[16:20:44]    OOSTEST PASS | v007 CamScanner: nhận mép giấy, nắn phối cảnh, lọc đen trắng, xuất PDF | lệch góc 7.1px; trang 477×408; PDF 9658 bytes @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v007 PDF: đặt mật khẩu (RC4-128) → mở bằng mật khẩu → gỡ mật khẩu; ký/chú thích; nén | mật khẩu: chặn khi không có mật khẩu, mở được bằng 
+[16:20:44]    OOSTEST PASS | v007 PPTX tương thích PowerPoint: toạ độ hình hợp lệ (không NaN) khi lưu và mở lại | x=120 w=1040 @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v007 PowerPoint VBA: macro tạo slide + lưu .pptm → mở lại giữ macro | 2 slide · .pptm 13707 bytes @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v008 Word: phân trang thật — không đoạn nào vắt qua lề/khoảng giữa trang, ngắt trang sang trang mới, Đi tới trang | 4 trang · đoạn sau ngắt bắt đầu đầu trang · Đi tới trang 3 OK @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v008 Excel: ngắt trang tự động theo khổ giấy/lề, chèn/xoá ngắt thủ công, In tiêu đề, lưu XLSX <rowBreaks> | 6 trang tự động → 6 trang khi chèn ngắt · khứ hồi XLSX OK · bản in 6 trang @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v008 PDF: giao diện mới (bảng điều hướng, Công cụ, bố cục 2 trang, In nhiều trang/tờ) + PDF→PowerPoint/Excel/PDF-A | 2 cặp trang · 27 công cụ · in 4 trang/tờ · PPTX 22304B · XLSX 4 trang tính · PDF/A-2B @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v008 Đám mây: PKCE SHA-256, ràng buộc tệp, phát hiện xung đột, tự tải bản mới khi người khác sửa (máy chủ giả lập) | SHA-256 chuẩn · đồng bộ lên rev 2 · nhận bản của đồng nghiệp · chặn ghi đè khi lệch phiên bản @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v008 Kết nối gốc (Host.http) cho đám mây — Android/Windows gọi HTTPS không qua CORS | HTTP 200 · Success @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v018 Tên & phiên bản: Yomi-Office Open Source 0.1.8 | Yomi-Office Open Source 0.1.8 @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v018 Excel: hàm liên kết nhiều sheet, 3D và nhiều bảng tính (Feature Check #30) | 6/6 công thức đúng @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v018 Cập nhật phần mềm: GitHub Releases (nguồn chính) + tên bộ cài mới | Yomi-Office-Open-Source-9.9.9-Android10plus-arm64-v8a.apk · Yomi-Office-Open-Source-9.9.9-Win10-11-x64.msi @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v018 A.I: Free Claude Code có trong Cài đặt A.I | http://127.0.0.1:8082/v1/messages @https://oos.app/app.js:2490
+[16:20:44]    OOSTEST PASS | v018 Quét tệp Word/Excel/PowerPoint trên thiết bị (Feature Check #28) | 8 tệp Office @https://oos.app/app.js:2490
+[16:20:44] PASS  selftest hoàn tất OOSTEST DONE | 49 passed, 0 failed
+[16:20:44] PASS  selftest không có mục FAIL OOSTEST DONE | 49 passed, 0 failed
+[16:21:09] PASS  mở tệp 01: test-doc-01.doc 23s
+[16:21:31] PASS  mở tệp 02: test-doc-02.docx 22s
+[16:21:54] PASS  mở tệp 03: test-doc-03.xlsm 22s
+[16:22:15] PASS  mở tệp 04: test-doc-04.xlsm 20s
+[16:22:36] PASS  mở tệp 05: test-doc-05.xlsm 20s
+[16:23:15] PASS  ảnh: DeX / TV desktop 
+[16:23:16] PASS  không văng ứng dụng (toàn bộ phiên) 
+[16:24:04] PASS  video kiểm thử android_emu_android6_final_v0.1.8.mp4 (3 đoạn, 2.4 MB)
+[16:24:04] KẾT QUẢ emu_android6_final (Android SDK built for x86_64, Android 6.0): 19 đạt, 0 lỗi

@@ -33,7 +33,7 @@ Chủ dự án yêu cầu tạo và duy trì tài liệu này ngày 25/10/2026. 
 | 25/11/2026 15:51 | Emulator Android 6 (lượt 3, APK cuối) | Video: `adb emu screenrecord` tối đa 180 s + console cắt đường dẫn có dấu cách | Quay từng đoạn 175 s vào `%TEMP%` (Start-Job) + `ffmpeg -f concat` | adb, ffmpeg | **21/23**: selftest 49/49, quét 8/8, mở 8/8 tệp (.doc/.docx/.xlsm/.pptx), DeX desktop hiển thị (thanh tác vụ tiếng Việt, dock ứng dụng); 2 FAIL = video (script cũ) |
 | 25/11/2026 16:00 | Emulator Android 14 x86_64 + TV | CPU chọn đúng x86_64 (không còn "System UI isn't responding") | — | adb, ffmpeg | **22/23**: selftest 49/49, mở 6/6, Presenter Console "MÀN HÌNH NGOÀI: ĐANG CHIẾU", **video 2.4 MB (3 đoạn)**; FAIL: `adb emu multidisplay` chưa tạo màn hình phụ |
 | 25/11/2026 16:01 | Chuỗi phiên bản cứng trong DeX | Ghi chú Presenter "v0.1.6", báo cáo mẫu "V0.1.6", slide mẫu, URL `office-open-source/office-v0.1.6`, tên tệp mẫu | `core/dex.js` (6 chỗ) → `VERSION` / repo YomiHub | sed/python, node --check | build riêng cho Android (`-Suffix -a`, job 049) để không đè `dist` đang dùng cho đóng gói Windows (DeX chỉ có trên Android) |
-| 25/11/2026 16:05 | Note 9 thật (Antigravity) | — | `test_android_v018.ps1 -Serial 281038ac31217ece -Dex -Tv` | adb | **37/39**: selftest 49/49, mở **23/23** tệp Test Office không văng; FAIL 1: script đọc chuỗi tiếng Anh "Display" nhưng OneUI tiếng Việt in "Lớp phủ #1" — màn hình phụ 1920×1080 **đã tạo** (mDisplayId=6) → Claude sửa script đếm `mDisplayId`; FAIL 2: scrcpy 0 MB → Antigravity quay bằng `screenrecord` khi kiểm thử thủ công |
+| 25/11/2026 16:05 | Note 9 thật (Antigravity) | — | `test_android_v018.ps1 -Serial <adb-serial> -Dex -Tv` | adb | **37/39**: selftest 49/49, mở **23/23** tệp Test Office không văng; FAIL 1: script đọc chuỗi tiếng Anh "Display" nhưng OneUI tiếng Việt in "Lớp phủ #1" — màn hình phụ 1920×1080 **đã tạo** (mDisplayId=6) → Claude sửa script đếm `mDisplayId`; FAIL 2: scrcpy 0 MB → Antigravity quay bằng `screenrecord` khi kiểm thử thủ công |
 | 25/11/2026 16:24 | Emulator Android 6 lượt cuối (APK 16:15, có sửa dex.js) | — | job 049 | adb, ffmpeg | **19/19 đạt** + **video** `android_emu_android6_final_v0.1.8.mp4` (3 đoạn, 2.4 MB) |
 | 25/11/2026 16:20 | `licenses.txt` (nút "Giấy phép mã nguồn mở") + dòng đầu `app.js` ghi cứng "Office Open Source v0.1.1/v0.1.6" | `tools/build.js` đọc `APP_NAME`/`VERSION` từ `core/util.js`; vá trực tiếp 6 thư mục dist | python, node --check | 6/6 dist đã đúng "Yomi-Office Open Source v0.1.8" |
 | 25/11/2026 16:27 | **Lưu tiến độ tự động 5 phút/lần** (chủ dự án yêu cầu 16:20) | Lần chạy đầu thoát sau 1 vòng (chưa rõ nguyên nhân; bản thử 3 vòng chạy đúng) → chạy lại với nhật ký lý do thoát | `v018/checkpoint_loop.ps1` → job `001_checkpoint_loop`: `coord/TIEN_DO_HIEN_TAI.md`, `coord/CHECKPOINT_LOG.md`, `checkpoints/<giờ>/` (giữ 36 bản) | PowerShell, ZipFile | bản 16:21, 16:27 đã lưu |
@@ -114,14 +114,14 @@ Báo cáo: `v018\coord\windows_qa_report.md` (lượt 1: 41/10; lượt 2 sau kh
 | LOK `--convert` DOCX→PDF, `/api/scan_office` | Đạt | PDF 112 KB; quét 4743–5000 tệp |
 | Giao diện: Công cụ PDF, MathType, CamScanner, Trợ lý A.I | Hiển thị đúng (Claude xem ảnh `06–09_ui_*.png`) | Script vẫn đánh FAIL vì so khớp chuỗi; `05_ui_devscan` chỉ hiện Trang chủ, chưa thấy tab "Trên thiết bị" |
 | `#selftest` trên Windows (Chrome headless) | **Chưa xác nhận** | `matched=False` (không đọc được dòng kết quả); cùng bundle web đạt 49/49 trên Android |
-| Mở 23 tệp Test Office cạnh MS Office 16 | **21/23** hiển thị; 2 bảng tính lớn (15.8 MB `.xlsm`, 6.8 MB `.xlsx`) quá 25 s vẫn "Đang mở…" | Không văng. Sai khác hiển thị (vd `Theo dõi kho_CLC.xlsm`) → `BACKLOG_v0.1.9.md` |
+| Mở 23 tệp Test Office cạnh MS Office 16 | **21/23** hiển thị; 2 bảng tính lớn (15.8 MB `.xlsm`, 6.8 MB `.xlsx`) quá 25 s vẫn "Đang mở…" | Không văng. Sai khác hiển thị (vd `test-doc-03.xlsm`) → `BACKLOG_v0.1.9.md` |
 
 ### E. Kiểm thử thiết bị thật Samsung Galaxy Note 9 (Antigravity)
-Thiết bị: SM-N960N, Android 10 (API 29), arm64-v8a, serial `281038ac31217ece`. Nguồn: `v018\coord\TIEN_DO_antigravity.md`.
+Thiết bị: SM-N960N, Android 10 (API 29), arm64-v8a, serial `<adb-serial>`. Nguồn: `v018\coord\TIEN_DO_antigravity.md`.
 
 | Hạng mục | Kết quả | Ghi chú / bằng chứng |
 |---|---|---|
-| Script `test_android_v018.ps1 -Serial 281038ac31217ece -Dex -Tv` (15:45–15:59, APK job 040) | **37 đạt / 2 lỗi** | 2 lỗi đều do script kiểm thử: regex đếm màn hình phụ không khớp chuỗi OneUI tiếng Việt ("Lớp phủ #1", màn hình 1920×1080 thực tế đã tạo); scrcpy cho video 0 MB |
+| Script `test_android_v018.ps1 -Serial <adb-serial> -Dex -Tv` (15:45–15:59, APK job 040) | **37 đạt / 2 lỗi** | 2 lỗi đều do script kiểm thử: regex đếm màn hình phụ không khớp chuỗi OneUI tiếng Việt ("Lớp phủ #1", màn hình 1920×1080 thực tế đã tạo); scrcpy cho video 0 MB |
 | Cài đặt, định danh gói | Đạt | versionName 0.1.8-android10, versionCode 18032, arm64-v8a |
 | `#selftest` | **49/49** | gồm 5 mục mới v0.1.8 |
 | Tab "Trên thiết bị" | Đạt | quét 105 tệp (Word 74, Excel 18, PowerPoint 13) |
