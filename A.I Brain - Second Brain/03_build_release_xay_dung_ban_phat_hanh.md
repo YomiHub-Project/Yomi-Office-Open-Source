@@ -2,7 +2,7 @@
 
 ## Giao diện web
 ```
-set NODE_PATH=<gốc dự án>\v005\deps\node_modules
+set NODE_PATH=<gốc dự án>\v018\deps\node_modules
 cd vN\src
 node tools/build.js --profile=universal --out=dist        (ES5, ~90 s lần đầu, Babel có cache)
 node tools/build.js --profile=modern    --out=dist-modern (ES2017, vài giây)
@@ -14,7 +14,7 @@ node tools/build.js --profile=legacy    --out=dist-legacy (ES5 + asm.js OCR)
 ## Android (v0.1.8)
 - `vN\src\platform\build_vNNN_android.ps1`: chép dist vào `app\src\{legacy,universal,modern}\assets\www` (flavor android8 dùng `universal`), Gradle 8.3 (`D:\yh\gradle-home`), JDK `D:\yh\tools\jdk`, SDK `D:\yh\tools\android-sdk`.
 - **9 APK** = 3 flavor (Android6-7 API23+, Android8-9 API26+, Android10plus API29+) × 3 ABI (`splits.abi`: arm64-v8a, armeabi-v7a, x86_64). versionCode = 18000 + 10·flavor + ABI.
-- Thư viện LibreOffice Android: `<gốc>\v016\lo\android\{jniLibs,assets}` (sourceSets trong build.gradle, đường dẫn tương đối `../../../../v016`).
+- Thư viện LibreOffice Android: `<gốc>\v018\lo\android\{jniLibs,assets}` (sourceSets trong build.gradle, đường dẫn tương đối `../../../../v016`).
 - Ký bằng `~/.android/debug.keystore` (cùng chữ ký các bản trước → cài đè được).
 - Tên tệp: `Yomi-Office-Open-Source-<ver>-<Android6-7|Android8-9|Android10plus>-<abi>.apk`.
 

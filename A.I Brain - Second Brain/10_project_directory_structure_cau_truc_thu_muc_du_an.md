@@ -10,8 +10,8 @@ D:\A.I Project\A.I Project - Office Open Source Project\
    ├─ RUN_vNNN_BUILD_RUNNER.bat   ← chạy runner job của phiên bản
    ├─ Test Office\               ← 24 tệp Word/Excel/PowerPoint để so sánh với MS Office
    ├─ logo\                      ← logo (Yomi-Office Open Source.png)
-   ├─ v005\deps\node_modules     ← phụ thuộc build giao diện
-   ├─ v016\lo\                   ← LibreOffice (Android jniLibs/assets, Windows)
+   ├─ v018\deps\node_modules     ← phụ thuộc build giao diện (chuyển từ v005 ngày 02/12/2026)
+   ├─ v018\lo\                   ← LibreOffice (Android jniLibs/assets, Windows; chuyển từ v016 ngày 02/12/2026)
    ├─ v017\, v018\               ← mỗi phiên bản: src\src (giao diện), src\platform\{android,windows}, build\, jobs\, joblogs\, coord\, shots\, video\, test\
    ├─ app\                       ← Flutter cũ (v0.0.x) — KHÔNG dùng
    └─ desktop_client\            ← launcher C# cũ + assets

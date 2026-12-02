@@ -41,9 +41,9 @@ android {
         abi { enable true; reset(); include 'arm64-v8a', 'armeabi-v7a', 'x86_64'; universalApk false }
     }
     sourceSets {
-        main.jniLibs.srcDirs += [rootProject.file('../../../../v016/lo/android/jniLibs')]
-        main.assets.srcDirs  += [rootProject.file('../../../../v016/lo/android/assets')]
-        android8.assets.srcDirs = ['src/universal/assets', rootProject.file('../../../../v016/lo/android/assets')]
+        main.jniLibs.srcDirs += [rootProject.file('../../../lo/android/jniLibs')]
+        main.assets.srcDirs  += [rootProject.file('../../../lo/android/assets')]
+        android8.assets.srcDirs = ['src/universal/assets', rootProject.file('../../../lo/android/assets')]
     }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }

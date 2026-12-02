@@ -40,7 +40,7 @@ $OUT_ROOT = Join-Path (Split-Path -Parent $PROJ) 'output'
 $REL      = Join-Path $OUT_ROOT "v$VER"
 $REL_WIN  = Join-Path $REL 'Windows'
 $BLD      = Join-Path $VDIR 'build'
-$LO       = Join-Path $PROJ 'v016\lo'
+$LO       = Join-Path $PROJ 'v018\lo'
 
 $KIT = 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64'
 $CSC_ROSLYN = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\Roslyn\csc.exe'
@@ -55,7 +55,7 @@ New-Item -ItemType Directory -Force -Path $OUT_ROOT, $REL, $REL_WIN, $BLD | Out-
 # [0] Web App bundles
 if (-not $SkipWeb) {
   Say '== [0] Building Web App bundles (universal, modern, legacy)'
-  $env:NODE_PATH = Join-Path $PROJ 'v005\deps\node_modules'
+  $env:NODE_PATH = Join-Path $PROJ 'v018\deps\node_modules'
   Push-Location $SRC
   try {
     Say '   -> building profile: universal'

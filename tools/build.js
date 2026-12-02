@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
-const NM = fs.existsSync(path.join(ROOT, 'node_modules')) ? path.join(ROOT, 'node_modules') : path.resolve(__dirname, '../../../v005/deps/node_modules');
+const NM = fs.existsSync(path.join(ROOT, 'node_modules')) ? path.join(ROOT, 'node_modules') : path.resolve(__dirname, '../../deps/node_modules');
 const esbuild = (() => {
   try { const e = require('esbuild'); e.transformSync(''); return e; } catch (_) {}
   try { const e = require(path.join(NM, 'esbuild')); e.transformSync(''); return e; } catch (_) {}

@@ -960,7 +960,7 @@ namespace OfficeOpenSource
                 string nm = Path.Combine(App.Dir, "node_modules");
                 if (!Directory.Exists(nm))
                 {
-                    string parent = Path.GetFullPath(Path.Combine(App.Dir, "..\\..\\..\\v005\\deps\\node_modules"));
+                    string parent = Path.GetFullPath(Path.Combine(App.Dir, "..\\..\\..\\v018\\deps\\node_modules"));
                     if (Directory.Exists(parent)) nm = parent;
                 }
                 string tempScript = Path.Combine(Path.GetTempPath(), "esbuild_tr_" + Guid.NewGuid().ToString("N") + ".js");

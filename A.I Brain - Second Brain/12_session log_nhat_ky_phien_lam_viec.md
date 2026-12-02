@@ -21,3 +21,9 @@
 - Antigravity làm 7 trang + export trong ~5 phút; Claude rà soát, sửa câu "100% offline", push `770b6de`. Bài học: commit repo này bằng git của GitHub Desktop (autocrlf=true) và chỉ `git add` đúng đường dẫn — git trong máy ảo thấy hàng loạt tệp "M" chỉ vì CRLF.
 - WordPress.com chặn trình duyệt của Antigravity bằng trang chống bot → cần chủ dự án qua bước kiểm tra/đăng nhập, hoặc dùng WordPress connector.
 - 09:41 **8 trang WordPress xong** qua WordPress.com MCP (người dùng kết nối connector): nhập 1 tệp WXR thay vì gửi từng trang (mỗi trang 20–58 KB). Bài học: (1) ngày giờ `wp:post_date` trong WXR tính theo múi giờ site (UTC) — giờ VN sẽ thành "hẹn giờ" → đặt ngày trong quá khứ hoặc cập nhật status=publish sau khi nhập; (2) trình chuyển CSS→inline phải xử lý con trước khi xóa class; (3) máy ảo device_bash không ra được public-api.wordpress.com — tải lên qua runner Windows; (4) cập nhật về sau: sửa trang theo ID (9101–9104, 9111–9114), không nhập lại.
+
+## 02/12/2026 (Claude)
+- Kiểm tra repo GitHub: mã nguồn v018 khớp repo; thêm `test/tests/` (117 tệp đã làm sạch: ảnh Android/Windows/website, 3 video thủ công đã làm mờ, nhật ký); commit ff43f9a.
+- Làm sạch TECHNICAL_UPDATE_NOTES (serial, tên tài liệu) và `test_compare_v018.ps1` (tự chọn .docx đầu tiên).
+- Chuyển `v005\deps` → `v018\deps`, `v016\lo` → `v018\lo`; sửa build.gradle, build_v018_android/windows.ps1, build.js, Launcher.cs; build web + gradle mergeJniLibs chạy lại OK.
+- Xóa phiên bản cũ (sau khi chủ dự án xác nhận): v005–v017, app Flutter, desktop_client, scripts, tools, logo, Screenshot, logs, .dmp, bat/release notes cũ, output v0.0.1–v0.1.7 … (~76 GB). Không đụng `D:\yh` (dùng chung nhiều dự án).

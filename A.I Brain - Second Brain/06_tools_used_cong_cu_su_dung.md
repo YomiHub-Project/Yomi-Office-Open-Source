@@ -3,7 +3,7 @@
 | Công cụ | Đường dẫn / ghi chú | Dùng để |
 |---|---|---|
 | Node.js 24 (Windows), 22 (máy ảo) | `node` | build giao diện, kiểm thử đơn vị |
-| esbuild 0.24, Babel, postcss | `v005\deps\node_modules`; binary Linux: `src\esbuild-linux-x64-0.24.0.tgz` | bundle/transpile |
+| esbuild 0.24, Babel, postcss | `v018\deps\node_modules`; binary Linux: `src\esbuild-linux-x64-0.24.0.tgz` | bundle/transpile |
 | JDK | `D:\yh\tools\jdk` | Gradle |
 | Android SDK | `D:\yh\tools\android-sdk` (build), `%LOCALAPPDATA%\Android\Sdk` (emulator) | APK, adb, aapt |
 | Gradle 8.3 | `D:\yh\gradle-home\wrapper\dists\gradle-8.3-all` | build Android |

@@ -146,3 +146,14 @@ Thiết bị: SM-N960N, Android 10 (API 29), arm64-v8a, serial `<adb-serial>`. N
 | 20:34 | **Xác minh độc lập (Claude)** | Release v0.1.8: **31 tệp, 4.99 GB**; SHA-256 khớp **28/28** bộ cài với `SHA256_v0.1.8.md` (+ `version.json`, `SHA256_v0.1.8.md`, `DevCert.cer`); `releases/latest` = v0.1.8 |
 
 `publish_v018.ps1` mới: `-MinAgeSec` bỏ qua tệp vừa ghi (tránh tải tệp đang build); khi Release đã có thì cập nhật nội dung theo `RELEASE_NOTES_v0.1.8.md`; tải lại tệp khi kích thước khác.
+
+## G. 02/12/2026 — Kiểm tra GitHub, tải bằng chứng kiểm thử, dọn phiên bản cũ (Claude)
+
+| Hạng mục | Kết quả | Lệnh/công cụ |
+|---|---|---|
+| So sánh mã nguồn cục bộ với GitHub | `src, static, styles, tools, test, tessdata, vendor_extra` khớp 100%; `platform/` chỉ khác các script cũ và tệp sinh ra (chủ ý không đăng) | `diff -rq`, `git fetch`, `git rev-list --left-right --count` |
+| Tải bằng chứng kiểm thử | 117 tệp vào `test/tests/` (commit `ff43f9a`) gồm ảnh Android (Note 9, emulator 6/14), Windows và website, 3 video thủ công, 7 nhật ký | job 110–112 (git của GitHub Desktop) |
+| Loại bỏ nội dung nhạy cảm | Không đăng ảnh và ảnh so sánh của 23 tài liệu thật, video toàn màn hình Windows hay video mở tài liệu. Đã làm mờ ngăn kéo ứng dụng và vùng tài liệu trong video, đổi tên tài liệu thành `test-doc-NN`, xóa serial ADB, đường dẫn người dùng, email, IP và danh sách package | `v018\publish\sanitize_tests.py`, tesseract OCR, ffmpeg `boxblur` |
+| Bug tìm thấy | Đẩy lần đầu bị từ chối do non-fast-forward (có commit tải tệp qua web), đã sửa bằng `git rebase origin/main` | — |
+| Chuyển phụ thuộc build | `v005\deps` → `v018\deps`, `v016\lo` → `v018\lo`; sửa `build.gradle`, `build_v018_android.ps1`, `build_v018_windows.ps1`, `tools/build.js`, `Launcher.cs` | job 114; kiểm tra lại bằng job 115–116: build web OK, gradle `mergeModernReleaseJniLibFolders` OK (224 .so) |
+| Dọn phiên bản cũ | Sau khi người dùng xác nhận, xóa 119 mục (~76 GB): v005–v017, app Flutter, desktop_client, scripts, tools, logo, Screenshot, logs, .dmp, .bat/RELEASE_NOTES cũ; output v0.0.1–v0.1.7, Release_v0.1.6, bản portable 0.0.x; 32 script cũ trong `v018\src\platform`. Không đụng `D:\yh` (dùng chung nhiều dự án) | job 117 (cách ly) → 121 (`rd /s /q`) |

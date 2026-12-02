@@ -11,7 +11,7 @@ function Say($m) { Write-Output ("[{0}] {1}" -f (Get-Date -Format HH:mm:ss), $m)
 Say "PROJ=$PROJ OUT=$OUT"
 
 if (-not $SkipWeb) {
-  $env:NODE_PATH = "$PROJ\v005\deps\node_modules"
+  $env:NODE_PATH = "$PROJ\v018\deps\node_modules"
   Push-Location $SRC
   foreach ($p in @(@('universal','dist'), @('modern','dist-modern'), @('legacy','dist-legacy'))) {
     Say "web build $($p[0]) -> $($p[1])"; $t = Get-Date
