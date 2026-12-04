@@ -45,11 +45,13 @@
 | Hạng mục | Kết quả |
 |---|---|
 | Cài / gỡ Windows 7–8.1 x86 và x64 (Setup.exe `/S`, `.msi`, portable) | **Đạt 10/10**: đúng phiên bản 0.1.9, khóa gỡ cài đặt mới `YomiOfficeOpenSource`, gỡ sạch cả khóa cũ |
-| Bộ cài Windows 10–11 x86 / x64 / ARM64, Universal, `.appxbundle` | Build lại toàn bộ với giao diện có 4 bản sửa; ARM64 đúng kiến trúc; `.appxbundle` ký khớp `DevCert.cer` |
+| Bộ cài Windows 10–11 x86 / x64 / ARM64, Universal | **Đạt**: cài / gỡ sạch `.msi` (x64, x86, ARM64, Universal) và Setup.exe `/S` (di trú khóa cũ, `--uninstall /S`); ARM64 đúng kiến trúc; đủ 25/25 bộ cài |
 | Menu ☰, ENTITY / hàm dấu chấm, IMPORTCSV | Đạt (đối chiếu ảnh màn hình) |
-| Mở 23 tệp thử cạnh MS Office 16 | 19/23 mở xong trong 30 giây khi máy đang build song song; 4 tệp được kiểm tra lại khi máy rảnh (đợt 2) |
+| Mở 23 tệp thử cạnh MS Office 16 | **23/23** mở được (4 tệp chậm ở đợt 1 do máy đang build, mở lại khi máy rảnh trong 2,7–7 giây) |
 | Chuyển đổi DOCX → PDF bằng LibreOffice, quét tệp Office trên máy | Đạt |
-<!-- KIEM_THU_WINDOWS_DOT2 -->
+| Tự kiểm tra `#selftest` trên Windows 10–11 x64 | **56/56** |
+| Bộ tài liệu thử công khai | **4/4**: Excel-03 `ROWS(Table1)` = 8, Excel-06 ô đếm = 34/34, Word-06 hiện 2 phương trình (KaTeX), PowerPoint-04 chuyển trang fade/push/wipe + hiệu ứng xuất hiện |
+| `.appxbundle` | Ký đúng chứng chỉ `CN=OfficeOpenSourceDev` (khớp `DevCert.cer`); cài thử cần quyền quản trị (UAC) nên chưa cài tự động được |
 
 ### Bộ tài liệu thử công khai
 Từ bản này có thư mục `Test Office Public` (25 tệp Word/Excel/PowerPoint giả lập, gồm cả .doc/.xls/.ppt/.odt/.ods/.odp) để chụp ảnh và quay video kiểm thử mà không lộ dữ liệu thật. Tạo lại bằng `test/mk_public_testset.py`.

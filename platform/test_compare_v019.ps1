@@ -23,7 +23,7 @@ $VDIR = Split-Path -Parent $SRC
 $PROJ = Split-Path -Parent $VDIR
 $OUT_WIN = Join-Path (Split-Path -Parent $PROJ) "output\v$VER\Windows"
 $TESTS   = Join-Path $PROJ 'Test Office'
-$BLD     = Join-Path $VDIR 'build\qa_win'
+$BLD     = Join-Path $env:TEMP 'yomi_qa_win'
 $SHOTS   = Join-Path $VDIR 'shots\windows'
 $INTERNAL = Join-Path $VDIR 'shots\internal'
 $VIDDIR  = Join-Path $VDIR 'video\windows'
@@ -59,6 +59,24 @@ public static class WinQaNative {
 $script:results = New-Object System.Collections.ArrayList
 $script:pass = 0
 $script:fail = 0
+
+function Remove-LongDir([string]$dirPath) {
+  if (-not (Test-Path -LiteralPath $dirPath)) { return }
+  $empty = Join-Path $env:TEMP 'yomi_empty_dir'
+  if (-not (Test-Path $empty)) { New-Item -ItemType Directory -Force -Path $empty | Out-Null }
+  & robocopy $empty $dirPath /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+  Remove-Item -LiteralPath $dirPath -Recurse -Force -EA SilentlyContinue
+}
+
+function Extract-ZipSafe([string]$zipPath, [string]$dstDir) {
+  Remove-LongDir $dstDir
+  New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
+  & tar.exe -xf $zipPath -C $dstDir
+  if ($LASTEXITCODE -ne 0) {
+    Remove-LongDir $dstDir
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $dstDir)
+  }
+}
 
 function Say($m) { Write-Output ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $m) }
 function LogResult($cat, $name, $ok, $detail) {
@@ -125,10 +143,10 @@ function Start-DesktopVideo([string]$outMp4) {
   if (Test-Path $outMp4) { Remove-Item $outMp4 -Force -EA SilentlyContinue }
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $FFMPEG
-  $psi.Arguments = "-y -f gdigrab -framerate 8 -i desktop -vf scale=1280:-2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p `"$outMp4`""
+  $psi.Arguments = "-y -loglevel error -f gdigrab -framerate 8 -i desktop -vf scale=1280:-2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p `"$outMp4`""
   $psi.UseShellExecute = $false
   $psi.RedirectStandardInput = $true
-  $psi.RedirectStandardError = $true
+  $psi.RedirectStandardError = $false
   $psi.CreateNoWindow = $true
   $p = [System.Diagnostics.Process]::Start($psi)
   Say "Video recording started PID=$($p.Id) -> $outMp4"
@@ -266,8 +284,7 @@ try {
     $armZip = Join-Path $OUT_WIN "Windows 10-11\$SLUG-$VER-Win10-11-ARM64-portable.zip"
     if (Test-Path $armZip) {
       $armDst = Join-Path $BLD 'check_arm64'
-      if (Test-Path $armDst) { Remove-Item $armDst -Recurse -Force }
-      [System.IO.Compression.ZipFile]::ExtractToDirectory($armZip, $armDst)
+      Extract-ZipSafe $armZip $armDst
       $srcHash = (Get-FileHash (Join-Path $PLAT 'windows\libs\arm64\WebView2Loader.dll') -Algorithm SHA256).Hash
       $zipHash = (Get-FileHash (Join-Path $armDst 'WebView2Loader.dll') -Algorithm SHA256).Hash
       $edTxt   = (Get-Content (Join-Path $armDst 'app\edition.txt') -Raw).Trim()
@@ -297,8 +314,7 @@ try {
       if (-not $OnlySetupInInstall) {
         $portZip = Join-Path $OUT_WIN "$sub\$SLUG-$VER-$ed-portable.zip"
         $portDir = Join-Path $BLD "portable_$ed"
-        if (Test-Path $portDir) { Remove-Item $portDir -Recurse -Force }
-        [System.IO.Compression.ZipFile]::ExtractToDirectory($portZip, $portDir)
+        Extract-ZipSafe $portZip $portDir
         $portExe = Join-Path $portDir 'OfficeOpenSource.exe'
         $portFileP = Join-Path $portDir 'data\server.port'
         $pPort = Start-Process $portExe -PassThru
@@ -306,7 +322,7 @@ try {
         $portNum = Wait-ServerPort $portFileP 20
         $apiOk = $false; $scanOk = $false; $detail = "port=$portNum"
         if ($portNum -gt 0) {
-          Start-Sleep -Seconds 6.5
+          Start-Sleep -Seconds 12
           try {
             $info = Get-HttpJson "http://127.0.0.1:$portNum/api/info"
             $scan = Post-HttpJson "http://127.0.0.1:$portNum/api/scan_office" '{}'
@@ -400,8 +416,7 @@ try {
   if (-not (Test-Path (Join-Path $qaRunDir 'OfficeOpenSource.exe'))) {
     $portZip = @('Windows 7-8.1', 'Windows 10-11') | ForEach-Object { Join-Path $OUT_WIN "$_\$SLUG-$VER-$Edition-portable.zip" } | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $portZip) { throw "Portable zip not found for Edition=$Edition in $OUT_WIN" }
-    if (Test-Path $qaRunDir) { Remove-Item $qaRunDir -Recurse -Force }
-    [System.IO.Compression.ZipFile]::ExtractToDirectory($portZip, $qaRunDir)
+    Extract-ZipSafe $portZip $qaRunDir
   }
   $oosExe = Join-Path $qaRunDir 'OfficeOpenSource.exe'
   $oosPortFile = Join-Path $qaRunDir 'data\server.port'
@@ -420,7 +435,7 @@ try {
     $hf = Wait-MainWindow $pf 20
     $port = Wait-ServerPort $oosPortFile 20
     if ($port -gt 0) {
-      Start-Sleep -Seconds 9
+      Start-Sleep -Seconds 12
       Capture-Window $hf (Join-Path $SHOTS '04_yomi_home_screen.png')
       $scan = Post-HttpJson "http://127.0.0.1:$port/api/scan_office" '{}'
       LogResult 'Feature' 'POST /api/scan_office' ($scan.ok -and $scan.files.Count -ge 20) ("found=$($scan.files.Count) files")
@@ -473,12 +488,13 @@ try {
                     }
                     return $null
                   }
-                  Send-Cdp 1 'Runtime.evaluate' @{ expression = "document.getElementById('oostest-out') ? document.getElementById('oostest-out').textContent : ''" }
+                  Send-Cdp 1 'Runtime.evaluate' @{ expression = "(function(){var p=document.getElementById('oostest-out');if(!p)return '';p.style.display='block';p.style.position='fixed';p.style.inset='16px';p.style.zIndex='999999';p.style.background='#0f172a';p.style.color='#38ef7d';p.style.font='13px/1.45 Consolas,monospace';p.style.padding='16px';p.style.borderRadius='10px';p.style.overflow='auto';p.scrollTop=p.scrollHeight;return p.textContent;})()" }
                   $ev = Recv-Cdp 1
                   if ($ev.result.result.value) {
                     $domDone = ($ev.result.result.value -split "`n" | Where-Object { $_ -match 'OOSTEST DONE' } | Select-Object -Last 1)
                     if ($domDone) { $doneLine = $domDone.Trim() }
                   }
+                  Start-Sleep -Milliseconds 300
                   Send-Cdp 2 'Page.captureScreenshot' @{ format = 'png' }
                   $sc = Recv-Cdp 2
                   if ($sc.result.data) {
@@ -516,7 +532,11 @@ try {
           $shotProf = Join-Path $BLD "browser_shot_$tabIdx"
           Remove-Item $shotOut, $shotProf -Recurse -Force -EA SilentlyContinue
           New-Item -ItemType Directory -Force -Path $shotProf | Out-Null
-          & $browser --headless=new --disable-gpu "--user-data-dir=$shotProf" --window-size=1366,860 --virtual-time-budget=6000 "--screenshot=$shotOut" "http://127.0.0.1:$port/index.html?host=win#$($tab[0])" 2>$null | Out-Null
+          $tabProc = Start-Process $browser -ArgumentList "--headless=new --disable-gpu `"--user-data-dir=$shotProf`" --window-size=1366,860 --virtual-time-budget=6000 `"--screenshot=$shotOut`" `"http://127.0.0.1:$port/index.html?host=win#$($tab[0])`"" -PassThru -WindowStyle Hidden
+          if (-not $tabProc.WaitForExit(18000)) {
+            try { Stop-Process -Id $tabProc.Id -Force -EA SilentlyContinue } catch {}
+          }
+          Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" -EA SilentlyContinue | Where-Object { $_.CommandLine -match "browser_shot_$tabIdx" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA SilentlyContinue }
           $okSh = (Test-Path $shotOut) -and ((Get-Item $shotOut).Length -gt 5000)
           LogResult 'Feature' "Screenshot #$($tab[0])" $okSh $tab[1]
         }
