@@ -24,3 +24,8 @@ node tools/build.js --profile=legacy    --out=dist-legacy (ES5 + asm.js OCR)
 
 ## Quy ước tên = hợp đồng với tính năng Cập nhật
 `core/update.js` (`FILE_RE`, `pickFile`) chọn bộ cài theo tên. **Đổi tên tệp phát hành thì phải sửa `update.js` và chạy selftest "v018 Cập nhật phần mềm"**.
+
+## v0.1.9
+- `RUN_v019_BUILD_RUNNER.bat` → `v019\runner.ps1`; build: job gọi `v019\src\platform\build_v019_android.ps1` (web 3 profile → `v019\coord\WEB_DONE.txt` → 9 APK). Tham số `-Suffix '-a'` để build thử không tạo WEB_DONE. Script tự dừng nếu build web lỗi và có khóa `.build_lock`.
+- Kiểm thử hiển thị nhanh không cần cài: `node v019\test\static_srv.js <dist> 8799 <thư mục tệp>` + `msedge --headless=new --screenshot … "http://127.0.0.1:8799/index.html#openurl=_t/<tệp>"`.
+- Phát hành: `v019\publish\make_manifest_v019.ps1` rồi `publish_v019.ps1` (README nguồn: `v019\publish\staging\README.md`).

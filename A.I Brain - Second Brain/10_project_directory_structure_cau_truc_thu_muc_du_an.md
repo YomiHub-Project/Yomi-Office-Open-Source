@@ -18,3 +18,9 @@ D:\A.I Project\A.I Project - Office Open Source Project\
 D:\yh\tools\                     ← jdk, android-sdk, git, wix314, scrcpy, ffmpeg, flutter…
 D:\A.I Project\GitHub\          ← một số repo tham chiếu đã tải
 ```
+
+## Cập nhật 04/12/2026 (v0.1.9)
+- `v019\` là phiên bản đang làm: `src\src`, `src\platform`, `coord\`, `jobs\`, `joblogs\`, `shots\{android,windows,internal}`, `video\`, `publish\`, `ref_screens\` (ảnh tham chiếu — **nội bộ, có dữ liệu cá nhân**), `test\static_srv.js`.
+- Phụ thuộc dùng chung VẪN ở `v018\deps\node_modules` và `v018\lo` — không xóa `v018` khi dọn phiên bản cũ (hoặc chuyển chúng ra thư mục `shared\` và sửa build.js/build.gradle/Launcher.cs).
+- Repo tham chiếu đồng bộ cho v0.1.9: `D:\A.I Project\GitHub\v019_refs` (Antigravity A1).
+- Bản clone repo phát hành dùng chung: `v018\publish\Yomi-Office-Open-Source` (publish_v019.ps1 tự dùng lại).

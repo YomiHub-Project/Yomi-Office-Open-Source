@@ -96,6 +96,16 @@ export async function readXlsx(wb, bytes) {
           }
         }
         if (/drawing$/.test(r.type)) await readDrawing(zip, s, r.target, text, rels);
+        // v0.1.9: bảng Excel (Table/ListObject) — trước đây không đọc nên mọi công thức Table1[...] ra #REF!
+        if (/\/table$/.test(r.type)) {
+          const tt = await text(r.target);
+          if (tt) { const tx = parseXml(tt); const te = all(tx, 'table')[0]; const rg = te && parseRangeAddr(attr(te, 'ref'));
+            if (rg) { const tsi = all(tx, 'tableStyleInfo')[0];
+              s.tables.push({ name: attr(te, 'displayName') || attr(te, 'name') || ('Table' + (s.tables.length + 1)), r1: rg.r1, c1: rg.c1, r2: rg.r2, c2: rg.c2,
+                header: attr(te, 'headerRowCount') !== '0', totals: +(attr(te, 'totalsRowCount') || 0) > 0, filter: !!kid(te, 'autoFilter'),
+                banded: tsi ? attr(tsi, 'showRowStripes') !== '0' : true, xlStyle: tsi ? attr(tsi, 'name') : null, style: null,
+                cols: all(tx, 'tableColumn').map(c => attr(c, 'name') || '') }); } }
+        }
       }
     };
 
@@ -108,6 +118,19 @@ export async function readXlsx(wb, bytes) {
 
     all(wbXml, 'definedName').forEach(dn => { if (attr(dn, 'name') === '_xlnm.Print_Area' && +attr(dn, 'localSheetId') === idx) s.pageSetup.printArea = dn.textContent.replace(/^.*!/, '').replace(/\$/g, ''); });
     all(wbXml, 'definedName').forEach(dn => { if (attr(dn, 'name') === '_xlnm.Print_Titles' && +attr(dn, 'localSheetId') === idx) dn.textContent.split(',').forEach(part => { const r = part.replace(/^.*!/, '').replace(/\$/g, ''); if (/^\d+:\d+$/.test(r)) s.pageSetup.printTitles = r; else if (/^[A-Z]+:[A-Z]+$/i.test(r)) s.pageSetup.printTitlesCols = r.toUpperCase(); }); });
+  }
+  // v0.1.9: sheet nạp chậm (lazy) mà công thức trên các sheet đã nạp tham chiếu tới → nạp ngay, nếu không lần tính lại đầu tiên
+  // sẽ trả rỗng và đè giá trị đã lưu (vd ='BM00.Project'!A6 khi BM00.Project đứng sau các sheet ẩn)
+  for (let round = 0; round < 6; round++) {
+    const pending = wb.sheets.filter(x => x._lazyLoad); if (!pending.length) break;
+    const texts = []; wb.sheets.forEach(x => { if (x._lazyLoad) return; x.cells.forEach(cl => { if (cl && cl.f) texts.push(cl.f); }); });
+    Object.keys(wb.names || {}).forEach(k => { const d = wb.names[k]; texts.push(typeof d === 'object' && d ? String(d.f || '') : String(d)); });
+    const big = texts.join('\n').toLowerCase(); let loaded = 0;
+    for (const x of pending) {
+      const nm = x.name.toLowerCase();
+      if (big.indexOf("'" + nm.replace(/'/g, "''") + "'!") >= 0 || big.indexOf(nm + '!') >= 0 || big.indexOf(':' + nm + "'!") >= 0) { try { await x._lazyLoad(); } catch (e) {} delete x._lazyLoad; loaded++; }
+    }
+    if (!loaded) break;
   }
 
   wb.active = Math.max(0, wb.sheets.findIndex(s => s.name === activeSheetName && !s.hidden));
@@ -181,7 +204,9 @@ function readSheet(s, x, styles, sst, srels, theme) {
   if (sv) {
     if (attr(sv, 'showGridLines') === '0') s.showGrid = false; if (attr(sv, 'showRowColHeaders') === '0') s.showHead = false;
     if (attr(sv, 'zoomScale')) s.zoom = +attr(sv, 'zoomScale');
-    const pane = kid(sv, 'pane'); if (pane && (attr(pane, 'state') === 'frozen' || attr(pane, 'state') === 'frozenSplit')) s.freeze = { r: +attr(pane, 'ySplit') || 0, c: +attr(pane, 'xSplit') || 0 };
+    // v0.1.9: xSplit/ySplit được Excel tính từ ô góc trên trái của khung nhìn (sheetView topLeftCell), không phải từ A1
+    // (vd topLeftCell="L1" + xSplit="3" → cố định L:N). Trước đây cố định A:C (đang ẩn) → mất chữ tiêu đề cột O/P/Q ở các hàng cố định.
+    const pane = kid(sv, 'pane'); if (pane && (attr(pane, 'state') === 'frozen' || attr(pane, 'state') === 'frozenSplit')) { const tl = parseAddr(attr(sv, 'topLeftCell') || 'A1') || { r: 0, c: 0 }; const ys = +attr(pane, 'ySplit') || 0, xs = +attr(pane, 'xSplit') || 0; s.freeze = { r: ys ? tl.r + ys : 0, c: xs ? tl.c + xs : 0 }; }
     const sel = kid(sv, 'selection'); if (sel && attr(sel, 'activeCell')) { const a = parseAddr(attr(sel, 'activeCell')); if (a) { s.sel = { ranges: [{ r1: a.r, c1: a.c, r2: a.r, c2: a.c }], r: a.r, c: a.c }; } }
   }
   const fmtPr = kid(root, 'sheetFormatPr'); let defRowH = DEF_ROW_H; if (fmtPr && attr(fmtPr, 'defaultRowHeight')) defRowH = Math.round(+attr(fmtPr, 'defaultRowHeight') * 4 / 3);
@@ -308,6 +333,9 @@ async function readDrawing(zip, s, path, text, rels) {
     const px = c => { let x2 = 0; for (let i = 0; i < c; i++) x2 += s.colWidth(i); return x2; }, py = r => { let y = 0; for (let i = 0; i < r; i++) y += s.rowHeight(i); return y; };
     const foff = +(kid(from, 'colOff') || {}).textContent / 9525 || 0, froff = +(kid(from, 'rowOff') || {}).textContent / 9525 || 0;
     const x1 = px(fc) + foff, y1 = py(fr) + froff; const w = Math.max(40, px(tc) - x1 + (to ? +(kid(to, 'colOff') || {}).textContent / 9525 || 0 : 0)), hh = Math.max(30, py(tr) - y1 + (to ? +(kid(to, 'rowOff') || {}).textContent / 9525 || 0 : 0));
+    // v0.1.9: đối tượng "di chuyển & đổi cỡ theo ô" (twoCellAnchor, editAs mặc định twoCell) nằm hoàn toàn trong cột hoặc hàng ẩn thì Excel không hiển thị
+    // (vd nút "Bộ Lọc" neo ở cột E:F đã ẩn từng bị vẽ đè lên M5:N6)
+    if (an.localName === 'twoCellAnchor' && to && (attr(an, 'editAs') || 'twoCell') === 'twoCell' && (px(tc + 1) - px(fc) === 0 || py(tr + 1) - py(fr) === 0)) continue;
     const pic = all(an, 'pic')[0];
     if (pic) { const blip = all(pic, 'blip')[0]; const rid = blip && (attr(blip, 'r:embed') || blip.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed')); const rel = rid && dr[rid]; if (rel) { const f = zip.file(rel.target); if (f) { const b = await f.async('uint8array'); const ext = extOf(rel.target); s.objects.push({ id: 'img' + Math.random().toString(36).slice(2), type: 'image', src: bytesToDataUrl(b, ext === 'png' ? 'image/png' : ext === 'gif' ? 'image/gif' : ext === 'svg' ? 'image/svg+xml' : 'image/jpeg'), x: x1, y: y1, w, h: hh, alt: (all(pic, 'cNvPr')[0] && attr(all(pic, 'cNvPr')[0], 'descr')) || '' }); } } continue; }
     const gf = all(an, 'graphicFrame')[0];
@@ -353,7 +381,7 @@ export async function writeXlsx(wb, opts) {
   const sst = [], sstMap = new Map(); let sstCount = 0;
   const si = s => { sstCount++; let i = sstMap.get(s); if (i === undefined) { i = sst.length; sst.push(s); sstMap.set(s, i); } return i; };
   const ct = ['<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>', '<Default Extension="xml" ContentType="application/xml"/>', '<Default Extension="png" ContentType="image/png"/>', '<Default Extension="jpeg" ContentType="image/jpeg"/>', '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>', '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>', '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>', '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>', '<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>', '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>', '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'];
-  const wbRels = []; const sheetsXml = []; let imgN = 0, chartN = 0, drawN = 0, cmtN = 0;
+  const wbRels = []; const sheetsXml = []; let imgN = 0, chartN = 0, drawN = 0, cmtN = 0, tblN = 0;
   wb.sheets.forEach((s, idx) => {
     const n = idx + 1; const srels = [];
     ct.push('<Override PartName="/xl/worksheets/sheet' + n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
@@ -415,7 +443,7 @@ export async function writeXlsx(wb, opts) {
       if (!rule) return '';
       return '<conditionalFormatting sqref="' + rangeAddr(r.range) + '">' + rule + '</conditionalFormatting>';
     }).join('');
-    const af = s.filter ? '<autoFilter ref="' + rangeAddr(s.filter) + '"/>' : '';
+    const af = s.filter && !(s.tables || []).some(t => t.r1 === s.filter.r1 && t.c1 === s.filter.c1 && t.c2 === s.filter.c2) ? '<autoFilter ref="' + rangeAddr(s.filter) + '"/>' : '';   // v0.1.9: bảng có autoFilter riêng
     const ps = s.pageSetup || {};
     // v0.0.8: margins, scale/fit, page order, header/footer and manual page breaks round-trip with Excel
     const MG = Array.isArray(ps.margins) ? ps.margins : ({ normal: [19, 18, 19, 18], wide: [25, 25, 25, 25], narrow: [13, 6, 13, 6] }[ps.margins] || [19, 18, 19, 18]);
@@ -468,11 +496,26 @@ export async function writeXlsx(wb, opts) {
       zip.file('xl/drawings/vmlDrawing' + cmtN + '.vml', '<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="' + cmtN + '"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>' + notes.map(([r, c], i) => '<v:shape id="_x0000_s' + (1025 + i) + '" type="#_x0000_t202" style="position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:108pt;height:59.25pt;z-index:' + (i + 1) + ';visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto"><v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>' + (c + 1) + ', 15, ' + r + ', 2, ' + (c + 3) + ', 15, ' + (r + 4) + ', 16</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>' + r + '</x:Row><x:Column>' + c + '</x:Column></x:ClientData></v:shape>').join('') + '</xml>');
       legacy = '<legacyDrawing r:id="rIdV1"/>';
     }
+    // v0.1.9: ghi bảng Excel (xl/tables/tableN.xml + rels + tableParts), giữ được công thức Table1[...] khi mở lại bằng MS Office
+    function tablePartsXml(sh) {
+      const tbs = (sh.tables || []).filter(t => t && t.r2 >= t.r1 && t.c2 >= t.c1); if (!tbs.length) return '';
+      const parts = tbs.map((t, i) => {
+        tblN++; const rid = 'rIdT' + i; const used = {};
+        const names = []; for (let c = t.c1; c <= t.c2; c++) { let nm = (t.cols && t.cols[c - t.c1]) || (t.header !== false ? sh.value(t.r1, c) : null); nm = nm == null || nm === '' ? 'Column' + (c - t.c1 + 1) : String(nm); let u = nm, k = 2; while (used[u.toLowerCase()]) u = nm + k++; used[u.toLowerCase()] = 1; names.push(u); }
+        const ref = rangeAddr(t), fref = rangeAddr({ r1: t.r1, c1: t.c1, r2: t.totals ? t.r2 - 1 : t.r2, c2: t.c2 });
+        const nm = String(t.name || ('Table' + tblN)).replace(/[^\wÀ-ỹ.]/g, '_');
+        zip.file('xl/tables/table' + tblN + '.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="' + tblN + '" name="' + xmlEsc(nm) + '" displayName="' + xmlEsc(nm) + '" ref="' + ref + '"' + (t.header === false ? ' headerRowCount="0"' : '') + (t.totals ? ' totalsRowCount="1"' : ' totalsRowShown="0"') + '>' + (t.header !== false && t.filter !== false ? '<autoFilter ref="' + fref + '"/>' : '') + '<tableColumns count="' + names.length + '">' + names.map((n2, j) => '<tableColumn id="' + (j + 1) + '" name="' + xmlEsc(n2) + '"/>').join('') + '</tableColumns><tableStyleInfo name="' + xmlEsc(t.xlStyle || 'TableStyleMedium2') + '" showFirstColumn="0" showLastColumn="0" showRowStripes="' + (t.banded === false ? 0 : 1) + '" showColumnStripes="0"/></table>');
+        ct.push('<Override PartName="/xl/tables/table' + tblN + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>');
+        srels.push('<Relationship Id="' + rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table' + tblN + '.xml"/>');
+        return '<tablePart r:id="' + rid + '"/>';
+      });
+      return '<tableParts count="' + parts.length + '">' + parts.join('') + '</tableParts>';
+    }
     const prot = s.protected ? '<sheetProtection sheet="1" objects="1" scenarios="1"' + (s.protected.fmt ? ' formatCells="0"' : '') + '/>' : '';
     const fitPr = ps.fit && ps.fit !== 'none';
     const sheetPr = s.tabColor || macro || fitPr ? '<sheetPr' + (macro ? ' codeName="' + xmlEsc(s.codeName) + '"' : '') + '>' + (s.tabColor ? '<tabColor rgb="' + hex(s.tabColor) + '"/>' : '') + (fitPr ? '<pageSetUpPr fitToPage="1"/>' : '') + '</sheetPr>' : '';
     const dim = '<dimension ref="' + (u.empty ? 'A1' : rangeAddr(u)) + '"/>';
-    const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + sheetPr + dim + view + '<sheetFormatPr defaultRowHeight="15"/>' + colsXml + '<sheetData>' + rowsXml.join('') + '</sheetData>' + prot + af + merges + cfXml + dvXml + (links.length ? '<hyperlinks>' + links.join('') + '</hyperlinks>' : '') + pageXml + drawingXml + legacy + '</worksheet>';
+    const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + sheetPr + dim + view + '<sheetFormatPr defaultRowHeight="15"/>' + colsXml + '<sheetData>' + rowsXml.join('') + '</sheetData>' + prot + af + merges + cfXml + dvXml + (links.length ? '<hyperlinks>' + links.join('') + '</hyperlinks>' : '') + pageXml + drawingXml + legacy + tablePartsXml(s) + '</worksheet>';
     zip.file('xl/worksheets/sheet' + n + '.xml', xml);
     if (srels.length) zip.file('xl/worksheets/_rels/sheet' + n + '.xml.rels', relsXml(srels));
   });

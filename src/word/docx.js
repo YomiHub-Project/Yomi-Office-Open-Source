@@ -1,5 +1,7 @@
 // DOCX read/write (Office Open XML WordprocessingML) + Markdown/HTML conversion
 import { JSZipLib, utf8Decode, utf8Encode, esc, extOf, bytesToDataUrl, dataUrlToBytes, b64FromBytes } from '../core/util.js';
+import { ommlToLatex } from './omml.js';   // v0.1.9: phương trình Word (OMML)
+let _eqs = [];
 
 function parseXml(t) { return new DOMParser().parseFromString(t, 'application/xml'); }
 function all(el, n) { if (!el) return []; return Array.prototype.slice.call(el.getElementsByTagNameNS('*', n)); }
@@ -38,6 +40,7 @@ export async function readDocx(bytes) {
       }
     }
   }
+  _eqs = [];
   const body = kid(doc.documentElement, 'body');
   let html = ''; let sectPr = null;
   const commentRanges = {};
@@ -46,6 +49,13 @@ export async function readDocx(bytes) {
     if (node.localName === 'p') html += renderP(node, styleMap, rels, imgCache, numbering);
     else if (node.localName === 'tbl') html += renderTbl(node, styleMap, rels, imgCache);
     else if (node.localName === 'sectPr') sectPr = parseSect(node);
+  }
+  // v0.1.9: vẽ phương trình OMML bằng KaTeX (trước đây bỏ qua <m:oMath> → vùng trống)
+  if (_eqs.length) {
+    let render = null; try { render = (await import('../math/math.js')).renderInline; } catch (e) { }
+    const out = [];
+    for (const q of _eqs) { let inner = esc(q.latex); if (render) { try { inner = await render(q.latex); } catch (e) { } } out.push('<span class="wd-eq' + (q.block ? ' wd-eq-block' : '') + '" contenteditable="false" data-latex="' + esc(q.latex) + '"' + (q.block ? ' style="display:block;text-align:center;margin:.3em 0"' : '') + '>' + inner + '</span>'); }
+    html = html.replace(/<!--oos-eq-(\d+)-->/g, (m, i) => out[+i] || '');
   }
   // v0.0.6: Word VBA (.docm/.dotm) — read the module sources of word/vbaProject.bin
   let vba = null;
@@ -80,7 +90,7 @@ function renderP(p, styleMap, rels, imgCache, numbering) {
     const spc = kid(ppr, 'spacing'); if (spc) { const bf = at(spc, 'before'), af = at(spc, 'after'), ln = at(spc, 'line'); if (bf) style += 'margin-top:' + (+bf / 20) + 'pt;'; if (af) style += 'margin-bottom:' + (+af / 20) + 'pt;'; if (ln && at(spc, 'lineRule') !== 'exact') style += 'line-height:' + (+ln / 240) + ';'; }
   }
   let inner = '';
-  for (let n = p.firstChild; n; n = n.nextSibling) { if (n.nodeType !== 1) continue; if (n.localName === 'r') inner += renderRun(n, rels, imgCache); else if (n.localName === 'hyperlink') { const rid = at(n, 'id'); const url = rid && rels[rid] ? rels[rid].target : (at(n, 'anchor') ? '#' + at(n, 'anchor') : '#'); inner += '<a href="' + esc(url) + '">' + Array.prototype.map.call(kids(n, 'r'), r => renderRun(r, rels, imgCache)).join('') + '</a>'; } }
+  for (let n = p.firstChild; n; n = n.nextSibling) { if (n.nodeType !== 1) continue; if (n.localName === 'r') inner += renderRun(n, rels, imgCache); else if (n.localName === 'oMath' || n.localName === 'oMathPara') { const lx = ommlToLatex(n); if (lx) { inner += '<!--oos-eq-' + _eqs.length + '-->'; _eqs.push({ latex: lx, block: n.localName === 'oMathPara' }); } } else if (n.localName === 'hyperlink') { const rid = at(n, 'id'); const url = rid && rels[rid] ? rels[rid].target : (at(n, 'anchor') ? '#' + at(n, 'anchor') : '#'); inner += '<a href="' + esc(url) + '">' + Array.prototype.map.call(kids(n, 'r'), r => renderRun(r, rels, imgCache)).join('') + '</a>'; } }
   if (!inner) inner = '<br>';
   if (numPr) { const isOl = false; return '<li' + (style ? ' style="' + style + '"' : '') + '>' + inner + '</li>'; }
   return '<' + tag + (cls ? ' class="' + cls + '"' : '') + (dataStyle ? ' data-style="' + dataStyle + '"' : '') + (style ? ' style="' + style + '"' : '') + '>' + inner + '</' + tag + '>';
@@ -130,7 +140,7 @@ export async function writeDocx(doc, opts) {
   let [w, hh] = PAGE_TW[doc.pageSize] || PAGE_TW.A4; if (doc.orientation === 'landscape') { const t = w; w = hh; hh = t; }
   const mp = doc.marg || [96, 96, 96, 96]; const tw = x => Math.round(x * 15);
   const sect = '<w:sectPr><w:pgSz w:w="' + w + '" w:h="' + hh + '"' + (doc.orientation === 'landscape' ? ' w:orient="landscape"' : '') + '/><w:pgMar w:top="' + tw(mp[0]) + '" w:right="' + tw(mp[1]) + '" w:bottom="' + tw(mp[2]) + '" w:left="' + tw(mp[3]) + '" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>';
-  const docXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>' + bodyXml + sect + '</w:body></w:document>';
+  const docXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>' + bodyXml + sect + '</w:body></w:document>';
   zip.file('word/document.xml', docXml);
   images.forEach(im => zip.file('word/media/' + im.name, im.bytes));
   const relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>' + rels.join('') + '</Relationships>';
@@ -220,7 +230,7 @@ function runsFrom(el, inherit, ctx) {
     const sv = n.style || {}; if (sv.fontWeight === 'bold' || +sv.fontWeight >= 600) st.bold = true; if (sv.fontStyle === 'italic') st.italic = true; if (sv.fontFamily) st.font = sv.fontFamily.replace(/['"]/g, '').split(',')[0]; if (sv.fontSize) st.size = parseFloat(sv.fontSize) * (/pt/.test(sv.fontSize) ? 1 : 0.75); if (sv.color) st.color = sv.color; if (sv.backgroundColor || sv.background) st.bg = sv.backgroundColor || sv.background;
     if (t === 'A') { const rid = ctx.nextRel(); ctx.rels.push('<Relationship Id="' + rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="' + xmlEsc(n.href) + '" TargetMode="External"/>'); out += '<w:hyperlink r:id="' + rid + '">' + runsFrom(n, Object.assign({ color: '0563C1', underline: true }, st), ctx) + '</w:hyperlink>'; return; }
     if (t === 'IMG') { out += imgXml(n, ctx); return; }
-    if (t === 'SPAN' && n.classList.contains('wd-eq')) { out += '<w:r>' + runProps(st) + '<w:t xml:space="preserve">' + xmlEsc(n.getAttribute('data-latex') || '') + '</w:t></w:r>'; return; }
+    if (t === 'SPAN' && n.classList.contains('wd-eq')) { out += '<m:oMath><m:r><m:t xml:space="preserve">' + xmlEsc(n.getAttribute('data-latex') || '') + '</m:t></m:r></m:oMath>'; return; }   // v0.1.9: ghi thành đối tượng phương trình (dạng tuyến tính LaTeX) thay vì chữ thường
     out += runsFrom(n, st, ctx);
   });
   return out;

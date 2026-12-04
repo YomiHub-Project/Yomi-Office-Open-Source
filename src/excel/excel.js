@@ -7,6 +7,8 @@ import { Workbook, Sheet, Err, E, key, colName, addr, rangeAddr, parseRangeAddr,
 import { Calc, FN, shiftFormula, adjustFormulaForInsert, parse, str as fstr, num as fnum } from './formula.js';
 import { FUNCTION_META, functionCatalog } from './functions.js';
 import './functions2.js';
+import './functions3.js';   // v0.1.9: IMPORTTEXT, IMPORTCSV
+import './entity.js';       // v0.1.9: ENTITY, FORMATNUMBER, hàm dấu chấm
 import { format, parseInput, isDateFormat } from './numfmt.js';
 import { Grid, PT2PX } from './grid.js';
 import { ribbonDef as excelRibbon } from './ribbon.js';

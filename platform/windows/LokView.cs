@@ -117,31 +117,46 @@ namespace OfficeOpenSource
                     Environment.SetEnvironmentVariable("SAL_SKIA", "raster");
                     Environment.SetEnvironmentVariable("PATH", ProgramDir + ";" + Path.GetFullPath(Path.Combine(ProgramDir, "..\\URE\\bin")) + ";" + Environment.GetEnvironmentVariable("PATH"));
                     EnsureClipboardResponsive();
-                    Trace("init: loading engine");
+                    Trace("init: loading engine " + ProgramDir);
                     IntPtr lib = LoadLibraryW(Path.Combine(ProgramDir, "sofficeapp.dll"));
                     if (lib == IntPtr.Zero) lib = LoadLibraryW(Path.Combine(ProgramDir, "mergedlo.dll"));
                     if (lib == IntPtr.Zero) { Error = "LoadLibrary lỗi " + Marshal.GetLastWin32Error(); return false; }
+                    Trace("init: dll loaded");
                     IntPtr sym = GetProcAddress(lib, "libreofficekit_hook_2");
                     if (sym == IntPtr.Zero) { Error = "Thiếu libreofficekit_hook_2"; return false; }
                     Hook2 hook = (Hook2)Marshal.GetDelegateForFunctionPointer(sym, typeof(Hook2));
                     // separate user profile for the embedded engine (portable builds keep it next to the exe)
                     string prof = File.Exists(Path.Combine(App.Dir, "portable.flag")) ? Path.Combine(App.Dir, "data\\lo-profile")
                         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OfficeOpenSource\\lo-profile");
-                    // one profile per engine version (24.8 for Windows 7/8.1 builds, 26.8 for Windows 10/11): profiles are not downgrade-safe
+                    // one profile per engine version (24.8 for Windows 7/8.1 builds, 26.8 for Windows 10/11 builds): profiles are not downgrade-safe
                     try { string vi = File.ReadAllText(Path.Combine(ProgramDir, "version.ini")); int k = vi.IndexOf("MsiProductVersion="); prof += "-" + (k >= 0 ? vi.Substring(k + 18, 4).Trim() : "x"); } catch { }
                     prof = ClaimProfile(prof);
+                    Trace("init: claimed profile " + prof);
                     Directory.CreateDirectory(prof);
                     // LibreOffice's own online updater (MAR) must never run inside Office Open Source: it downloads LibreOffice
                     // updates into the profile and, on the next start, launches updater.exe and waits for it - start-up then hangs
                     // (and it would try to patch the embedded engine). Drop any pending update before starting the engine.
                     try { string upd = Path.Combine(prof, "updates"); if (Directory.Exists(upd)) { Directory.Delete(upd, true); Trace("removed pending LibreOffice update in profile"); } } catch (Exception ue) { Trace("updates cleanup " + ue.Message); }
-                    // v0.1.7: a crash in an earlier session leaves crash\dump.ini behind; on the next start LibreOffice then opens its
-                    // (invisible) "Crash Report" dialog as soon as Writer lays out a picture and every .docx with images hangs forever
-                    try { string cr = Path.Combine(prof, "crash"); if (Directory.Exists(cr)) { foreach (string cf in Directory.GetFiles(cr)) try { File.Delete(cf); } catch { } Trace("cleared crash reports in profile"); } } catch (Exception ce) { Trace("crash cleanup " + ce.Message); }
+                    // v0.1.7 / v0.1.9: a crash in an earlier session leaves crash\dump.ini behind; on the next start LibreOffice then opens its
+                    // (invisible) "Crash Report" dialog and hangs forever. Clear crash directory recursively plus stale profile .lock (mutex already held).
+                    try
+                    {
+                        string cr = Path.Combine(prof, "crash");
+                        if (Directory.Exists(cr))
+                        {
+                            foreach (string cf in Directory.GetFiles(cr, "*", SearchOption.AllDirectories)) try { File.SetAttributes(cf, FileAttributes.Normal); File.Delete(cf); } catch { }
+                            try { Directory.Delete(cr, true); } catch { }
+                            Trace("cleared crash reports in profile");
+                        }
+                        string profLock = Path.Combine(prof, ".lock");
+                        if (File.Exists(profLock)) try { File.Delete(profLock); Trace("cleared stale profile .lock"); } catch { }
+                    }
+                    catch (Exception ce) { Trace("crash cleanup " + ce.Message); }
                     WriteConfig(Path.Combine(prof, "user")); BasicTools.Install(Path.Combine(prof, "user"), Path.Combine(Path.GetDirectoryName(ProgramDir.TrimEnd('\\')), "presets\\basic"));
                     Trace("init: engine loaded, starting LibreOfficeKit with profile " + prof);
+                    System.Diagnostics.Stopwatch swHook = System.Diagnostics.Stopwatch.StartNew();
                     Office = hook(Utf8.Z(ProgramDir), Utf8.Z(new Uri(prof).AbsoluteUri));
-                    Trace("init: LibreOfficeKit ready");
+                    Trace("init: LibreOfficeKit ready in " + swHook.ElapsedMilliseconds + "ms");
                     if (Office == IntPtr.Zero) { Error = "LibreOfficeKit không khởi tạo được"; return false; }
                     F_Str ver = Slot<F_Str>(Office, 10);
                     if (ver != null) VersionInfo = Utf8.S(ver(Office));
@@ -306,7 +321,11 @@ namespace OfficeOpenSource
             string opts = "Language=vi-VN" + (macros ? ",EnableMacrosExecution=true" : "") + (Environment.GetEnvironmentVariable("OOS_LOK_INTERACTIVE") == "1" ? "" : ",Batch=true");
             LastReadOnly = false;
             ClearStaleLock(path);
+            long fileBytes = 0; try { fileBytes = new FileInfo(path).Length; } catch { }
+            Trace("load start: " + path + " (" + fileBytes + " B)");
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
             IntPtr d = load(Office, Utf8.Z(new Uri(path).AbsoluteUri), Utf8.Z(opts));
+            Trace("load call finished in " + sw.ElapsedMilliseconds + "ms ok=" + (d != IntPtr.Zero));
             if (d == IntPtr.Zero)
             {
                 // The file is locked (Microsoft Office has it open, or a lock left by a crashed app): in Batch mode LibreOffice
@@ -334,7 +353,9 @@ namespace OfficeOpenSource
         {
             try
             {
-                string lk = Path.Combine(Path.GetDirectoryName(path), ".~lock." + Path.GetFileName(path) + "#");
+                string dir = Path.GetDirectoryName(path);
+                if (string.IsNullOrEmpty(dir)) return;
+                string lk = Path.Combine(dir, ".~lock." + Path.GetFileName(path) + "#");
                 if (!File.Exists(lk)) return;
                 int me = System.Diagnostics.Process.GetCurrentProcess().Id, others = 0;
                 foreach (string n in new[] { "OfficeOpenSource", "soffice", "soffice.bin" })

@@ -7,7 +7,9 @@
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
-const NM = fs.existsSync(path.join(ROOT, 'node_modules')) ? path.join(ROOT, 'node_modules') : path.resolve(__dirname, '../../deps/node_modules');
+// v0.1.9: deps dùng chung nằm ở v018\deps (không chép sang từng phiên bản) → thử lần lượt các vị trí
+const NM = [path.join(ROOT, 'node_modules'), path.resolve(__dirname, '../../deps/node_modules')].concat((process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean), [path.resolve(__dirname, '../../../v018/deps/node_modules')])
+  .find(d => fs.existsSync(path.join(d, 'esbuild'))) || path.resolve(__dirname, '../../deps/node_modules');
 const esbuild = (() => {
   try { const e = require('esbuild'); e.transformSync(''); return e; } catch (_) {}
   try { const e = require(path.join(NM, 'esbuild')); e.transformSync(''); return e; } catch (_) {}

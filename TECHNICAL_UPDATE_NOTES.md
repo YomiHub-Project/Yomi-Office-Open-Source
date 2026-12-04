@@ -6,6 +6,103 @@ Chủ dự án yêu cầu tạo và duy trì tài liệu này ngày 25/10/2026. 
 
 ---
 
+## v0.1.9 — 04/12/2026 (Claude + Google Antigravity `/swarm`; ChatGPT Codex: chủ dự án bỏ khỏi phiên này)
+
+**Người thực hiện:** Claude (giao diện dùng chung `src\src`, Excel, Android, tài liệu, phát hành) và Google Antigravity (runner, đồng bộ repo tham chiếu, danh sách hàm Excel, tải ảnh tham chiếu, Windows, kiểm thử Windows + so sánh MS Office). Phân công: `v019\coord\PHAN_CONG_SWARM.md`.
+**Quyết định đã chốt với chủ dự án (04/12/2026 08:41):** repo `YomiHub-Project/Yomi-Office-Open-Source`; giữ cách chia 9 APK + Windows (Win7–8.1 x86/x64, Win10–11 x86/x64/ARM64, Universal × Setup.exe/.msi/portable) + `.appxbundle` (chỉ Win10 1809+, Win7 không chạy appx); A.I "không đăng nhập" = trang chat chính thức trong ứng dụng, không tự gửi câu hỏi lên website; bỏ các link mã khai thác/crack/xóa watermark/thư viện thương mại; lưu tiến độ 5 phút/lần (Claude + Antigravity).
+
+### A. Nhật ký thay đổi (Claude)
+| Thời gian | Hạng mục | Lỗi / thay đổi | Tệp & dòng lệnh | Công cụ | Kết quả kiểm thử |
+|---|---|---|---|---|---|
+| 04/12/2026 08:52 | Tạo `v019` (coord, jobs, runner.ps1, checkpoint_loop.ps1, RUN_v019_BUILD_RUNNER.bat) | Chép `src\src` qua máy ảo quá chậm (48 tệp/3 phút) → giao robocopy cho Antigravity | `sed v018→v019` (giữ BOM) | device_bash | Antigravity robocopy 572 tệp, runner + checkpoint 5 phút chạy |
+| 04/12/2026 09:00 | Hàm Excel còn thiếu (Feature Check #6/#11) | So 525 hàm hiện có với Excel 365 → thiếu IMPORTTEXT, IMPORTCSV (Excel 2025) | Mới `excel/functions3.js`: đọc tệp không đồng bộ (`Host.readPath`/`fetch`), `#GETTING_DATA` khi đang tải rồi tự tính lại, tệp lỗi → `#CONNECT!`; tách CSV/TSV theo RFC 4180, tự nhận dấu phân cách, BOM, bỏ/lấy hàng âm | esbuild 0.24 + node 22 (máy ảo) | 14/14 |
+| 04/12/2026 09:03 | Phiên bản 0.1.9 | — | `core/util.js` VERSION; `build.gradle` versionName 0.1.9, versionCode 19010/19020/19030 (+ABI); `build_v019_android.ps1` | python | — |
+| 04/12/2026 09:03 | Đường dẫn LibreOffice Android | `build.gradle` trỏ `../../../lo` = `v019\lo` (không có; `lo` dùng chung ở `v018`) | `rootProject.file('../../../../v018/lo/...')` | — | gradle tìm thấy jniLibs |
+| 04/12/2026 09:05 | Menu ứng dụng ẩn dưới nút ☰ góc trên bên trái (Office Apps Creat & Update) | Thanh menu luôn hiện bên trái | `core/shell.js` startView: lớp `rail-drawer`, nút `.start-menu-btn` (aria-expanded), nền mờ `.rail-scrim`, Esc/bấm mục tự đóng; `styles/99-v019.css` (có -webkit-, chế độ tối, màn hình hẹp) | — | selftest "v019 Menu ☰" |
+| 04/12/2026 09:10 | So sánh `test-doc-03.xlsm` với MS Office (BACKLOG A, Feature Check #29) | (1) mất chữ tiêu đề cột O/P/Q và hàng đánh số: vùng cố định tính từ A1, bỏ qua `sheetView topLeftCell` (L1 + xSplit 3 → phải cố định L:N); (2) nút "Bộ Lọc" neo trong cột ẩn E:F vẫn vẽ đè M5:N6 | `excel/xlsx.js`: freeze = topLeftCell + xSplit/ySplit; bỏ đối tượng twoCellAnchor (editAs twoCell) nằm trọn trong cột/hàng ẩn | phân tích XML (python), Edge headless + `#openurl=` | Ảnh nội bộ: tiêu đề O/P/Q hiện, không còn nút đè |
+| 04/12/2026 09:12 | Build web lỗi "Could not resolve @formulajs/formulajs" | `tools/build.js` tìm deps ở `v019\deps` | `NM` thử lần lượt: node_modules → ../../deps → NODE_PATH → ../../../v018/deps | job 011–012 | build ok 48 s |
+| 04/12/2026 09:14 | Route kiểm thử hiển thị `#openurl=<đường dẫn tương đối>` + `test/static_srv.js` | Chưa có cách tự mở tệp trong Edge headless | `main.js` (chặn `:`, `\`, `//` — chỉ cùng nguồn) | node, msedge --headless=new --screenshot | ảnh `shots\internal\web_t03_xlsm*.png` (chỉ nội bộ) |
+| 04/12/2026 09:18 | 11 hàm theo danh sách Antigravity (A2, 535 hàm): ENTITY, FORMATNUMBER, .SetFields, .RemoveFields, .SetEntityText, .GetFields, .GetFieldNames, .GetFieldValues, .HasField, .SetIcon, .SetNumberFormat (kiểu dữ liệu tự tạo Excel 365) | Chưa có kiểu thực thể và cú pháp dấu chấm | Mới `excel/entity.js` (lớp `Entity`, toString/toJSON = văn bản hiển thị); `formula.js`: token `dot` chỉ sau ref/`)`/sref/chuỗi, `x.Hàm(...)` → `.HÀM(x, ...)`, `x.Trường` → FIELDVALUE, tên LET có dấu chấm, `num/str/&` với thực thể; `grid.js`: hiển thị ▣ văn bản / biểu tượng, định dạng ưu tiên của FORMATNUMBER | tra support.microsoft.com; esbuild + node | 23/23; tokenizer cũ không đổi (Sheet1!A1, 'My.Sheet'!B2, Table1[Col], .5, NORM.S.INV) |
+| 04/12/2026 09:21 | **Lỗi nặng tồn từ v0.1.8**: `shiftFormula` (công thức dùng chung trong .xlsx, sao chép/kéo điền công thức) | Token tham chiếu ghi vị trí KẾT THÚC nhưng `srcPosOf`/`formulaRefs` coi là vị trí BẮT ĐẦU → `R12` dịch thành `R12R13` → `#NAME?` (cột STT trong test-doc-03) | `formula.js` tokenizer: `const st = i` + `push('ref', …, { p: st })` (3 chỗ); `refText`: tên sheet có dấu chấm/giống địa chỉ ô đặt trong nháy | node | shiftFormula 7/7; v018 tái hiện cùng lỗi (đã xác nhận không do v0.1.9 gây ra) |
+| 04/12/2026 09:23 | `Table1[[#This Row],[Cột]]` → `#REF!` | `structRef` coi "#This Row" là tên cột | chỉ lấy tên cột khi có tiền tố `@` | node | xem dòng bảng bên dưới |
+| 04/12/2026 09:23 | Sheet nạp chậm (lazy) bị công thức tham chiếu | Lần tính lại đầu trả rỗng, đè giá trị đã lưu (hàng 5–6 "Dự án…" của test-doc-03 trống) | `xlsx.js` cuối `readXlsx`: nạp ngay sheet có tên xuất hiện trong công thức/tên định nghĩa của các sheet đã nạp (lặp tối đa 6 vòng) | Edge headless | Hàng 5–6 hiện đúng như Excel |
+| 04/12/2026 09:24 | 2 gradle chạy song song (job 010 vẫn build Android dù build web lỗi + job 013) → khóa `liblo-native-code.so` | Runner chạy job song song; script không dừng khi web lỗi | Dừng đúng PID (`taskkill /T`, job 016); `build_v019_android.ps1`: dừng nếu web lỗi + khóa `.build_lock` (40 phút) | PowerShell | — |
+| 04/12/2026 09:26 | **Bảng Excel (Table/ListObject) chưa từng được đọc/ghi .xlsx** → mọi `Table1[...]` ra `#REF!`; lưu lại làm mất bảng | — | `xlsx.js`: đọc `xl/tables/*.xml` (displayName, ref, headerRowCount, totalsRowCount, tableColumn, tableStyleInfo); ghi `tableN.xml` + rels + `tableParts` + content-type, bỏ autoFilter cấp sheet trùng bảng; `formula.js` structRef: bảng không tiêu đề, hàng tổng, `[#Totals]`, `[#All]`, tên cột theo định nghĩa bảng | esbuild + node (JSZip) | 10/10 (đọc/tính/ghi); selftest khứ hồi "v019 Excel: Bảng" |
+| 04/12/2026 09:26 | Kết quả selftest trên Windows (A3) | Edge headless không đẩy console ra stderr | `core/selftest.js`: ghi kết quả vào `<pre id="oostest-out">` + `data-oostest` để `--dump-dom` đọc | — | (đo ở phần kiểm thử) |
+| 04/12/2026 09:27 | Đối chiếu Office Screen (90 ảnh) + PDF Screen (40 ảnh) (Feature Check #13/#27) | Ribbon Excel/Word/PowerPoint khớp nhóm lệnh MS Office; màn hình bắt đầu thiếu tab "Được chia sẻ với tôi" (cần OAuth cloud của chủ dự án); hộp thoại In PDF đủ như Foxit (phạm vi, lẻ/chẵn, đảo, co giãn, nhiều trang/tờ, booklet — có từ v0.0.8) | `v019\ref_screens` (Antigravity A6) — **có ảnh CCCD thật: chỉ nội bộ, không đăng** | PIL (ghép ảnh) | Ghi nhận |
+| 04/12/2026 09:29 | Build web chính thức (universal/modern/legacy) → `v019\coord\WEB_DONE.txt` | — | job 020 `build_v019_android.ps1` | node 24, esbuild, Babel | 3/3 build ok (2.1 MB app.js ES5); gradle 9 APK chạy tiếp |
+| 04/12/2026 09:50 | Selftest web trên Windows qua Edge headless | `--dump-dom` + `--virtual-time-budget`/`--timeout` chỉ trả DOM màn hình chính; stderr không có log console | job 015, 025–027 | msedge --headless=new | Không dùng được → selftest chạy trên Android (logcat) |
+| 04/12/2026 10:00 | BACKLOG B — bảng tính lớn mở bằng engine Native trên Android > 35 s, không có lối thoát | Dòng trạng thái tĩnh | `NativeDocActivity.java`: đếm giây; sau 8 s chạm để mở nhanh bằng giao diện Web (`openInWeb()`), cờ `loadDone` (dừng khi tải xong/lỗi). Windows: Antigravity A3 (tiến trình nền STA, đồng hồ giây, Hủy / Mở bằng Web) | — | Kiểm thử trên emulator/Note 9 với `test-doc-06`/`test-doc-18` |
+
+| 04/12/2026 11:30 | Bộ tài liệu thử công khai `Test Office Public` (C7) | `Test Office` là tài liệu thật → ảnh/video không đăng công khai được | 25 tệp giả lập (Word 9, Excel 9, PowerPoint 7; gồm .doc/.xls/.ppt/.odt/.ods/.odp) tạo bằng python-docx/openpyxl/python-pptx + LibreOffice; `test/mk_public_testset.py` + README | LibreOffice tính lại Excel-06 | 31/34 (3 khác do LibreOffice cũ thiếu XLOOKUP) |
+| 04/12/2026 11:33 | `publish_v019.ps1` | Lệnh gán `$STG` nằm sau dấu `#` → README/docs không được chép; tệp khóa `.~lock*` lọt vào repo | Tách dòng `$STG`; robocopy `/XF '.~lock*' '~$*'` + xóa tệp khóa trước `git add` + `.gitignore`; chép `Test Office Public` vào `test/` | DryRun (job 210) + Parser | 177 tệp đúng phạm vi; 0 lỗi cú pháp |
+| 04/12/2026 11:53 | 4 lỗi do Antigravity tìm bằng Test Office Public (11:37) | (1) `IF` điều kiện mảng: nhánh mảng trả nguyên mảng vào từng phần tử → `SUM(IF({1,2,3,4}>2,{1,2,3,4}))`=0; (2) tên bảng trần `ROWS(Table1)` → `#NAME?`; (3) docx bỏ qua `<m:oMath>`; (4) pptx bỏ qua `<p:timing>`, ghi `transition` trước `clrMapOvr` (sai thứ tự schema) | (1) `functions.js` IF lấy phần tử cùng vị trí, lan 1 hàng/1 cột; (2) `formula.js` tên bảng trần = vùng dữ liệu; (3) `word/omml.js` OMML → LaTeX → KaTeX, ghi lại `<m:oMath>`; (4) `pptx.js` đọc presetClass="entr" → `o.anim`, ghi `<p:timing>`, thứ tự cSld → clrMapOvr → transition → timing; selftest +3 = 56 | esbuild+node; xmldom/linkedom; python-pptx + LibreOffice | 11/12 đơn vị; Word-06 2 phương trình; PowerPoint-04 khứ hồi đúng |
+| 04/12/2026 11:55–12:14 | Build lại 9 APK từ `dist-b` (job 220) | Bản trước dùng giao diện chưa có 4 bản sửa | `build_v019_android.ps1 -Suffix -b` (không đụng `dist` của Windows) | aapt badging | 9/9 |
+| 04/12/2026 13:38 | Build lại `dist`/`dist-modern`/`dist-legacy` (job 224) → `WEB_DONE.txt` mới | Bộ Windows job 030 dùng giao diện cũ; dừng job 030 bị hệ thống chặn (tiến trình của Antigravity) → chờ chạy hết | `-SkipAndroid` | `app.js` có `presetClass` | Đạt |
+| 04/12/2026 14:59–16:42 | Build Windows cuối (Antigravity job 036/037) | D: là HDD SMR (hàng đợi 11–13) → Pack.exe ~0,2 MB/s | `-BuildDir %TEMP%\yomi_v019_build` trên NVMe C: → ~13 phút/bản | Antigravity: 27/27 tệp, ARM64, chữ ký appxbundle | `WIN_DONE.txt` 16:42 |
+
+### B. Trạng thái từng mục — sheet *Office Feature Check* (v0.1.9)
+| # | Yêu cầu | Trạng thái v0.1.9 | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 1 | Thực hiện sheet Office Apps Creat & Update | Xong phần làm được | Bảng C |
+| 2 | Tên "Yomi-Office Open Source" | Đạt | aapt: label đúng trên 9 APK; selftest "v019 Tên & phiên bản" |
+| 3 | Rà project sheet Project GitHub | Một phần | Antigravity A1: 184 repo (XV/XVI/XVII/VIII), clone 143, bỏ 8 repo trong danh sách loại trừ, 41 lỗi (38 timeout, 3 không tồn tại) — `v019\coord\ref_sync_v019.log` |
+| 4 | Ổn định + offline App Feature Set | Đạt | selftest 53/53 (Note 9, Android 6), 52/53 (Android 14 — lỗi thời gian chờ của bài kiểm thử, đã sửa) |
+| 5 | Word/Excel/PowerPoint ổn định | Đạt | Note 9 mở 23/23 tệp thật không văng; Android 6 8/8; Android 14 6/6 |
+| 6 | Hàm Excel theo các website Excel Functions | **Đạt** | So 535 hàm (Antigravity A2) → thêm 13 hàm: IMPORTTEXT, IMPORTCSV, ENTITY, FORMATNUMBER, .SetFields, .RemoveFields, .SetEntityText, .GetFields, .GetFieldNames, .GetFieldValues, .HasField, .SetIcon, .SetNumberFormat → 535/535 |
+| 7 | Tích hợp LibreOffice/OpenOffice/Google/OnlyOffice/WPS | Giữ nguyên + sửa đọc/ghi .xlsx | Engine Native = LibreOffice; WPS đóng nguồn |
+| 8 | MathType | Đạt | selftest KaTeX; video Note 9 |
+| 9 | So với Word/Excel/PowerPoint trên máy | Đang (Antigravity A5) | Claude so test-doc-03 → sửa 6 lỗi (mục A) |
+| 10 | Con trỏ chuột | Giữ bản sửa v0.1.7 | — |
+| 11 | Bổ sung tất cả hàm Excel | **Đạt** | như #6 |
+| 12 | Bộ tính năng A.I | Đạt | selftest v007/v018 A.I |
+| 13 | Đối chiếu Office Screen | Đã đối chiếu | 90 ảnh: ribbon khớp; thiếu tab "Được chia sẻ với tôi" (cần OAuth) |
+| 14 | Word/Excel/PowerPoint đầy đủ & offline | Đạt | #4, #5 |
+| 15 | Undo/Redo, AutoSave, chọn nhiều ô | Đạt | selftest |
+| 16 | LibreOffice…Craft offline | Giữ nguyên | — |
+| 17 | OOXML/ODF/Craft | Đạt + **Bảng Excel đọc/ghi .xlsx** | selftest "v019 Excel: Bảng (Table)" |
+| 18 | Tương thích MS Office có sẵn | Đang (A5) | Tệp .xlsx ghi ra có tableParts/rels/content-type chuẩn |
+| 19 | VBA & Macro | Đạt | selftest v006/v007 |
+| 20 | A.I web/đăng nhập/API | Đạt (giữ quyết định: không tự gửi câu hỏi lên web) | — |
+| 21 | Cập nhật phần mềm | Đạt | selftest v018 (GitHub Releases + tên bộ cài) |
+| 22 | CamScanner | Đạt | selftest v007; video Note 9 |
+| 23 | PDF (mục I, V, VI, VIII, XIII) | Đạt | selftest v007/v008 |
+| 24 | Giao diện Word/Excel/PowerPoint | Đạt + menu ☰ | ảnh `android_note9_05_menu_open.png` |
+| 25 | Tách/chia trang, thước | Đạt | selftest v006/v008 |
+| 26 | Đồng bộ cloud + sửa chung | Một phần | Cần OAuth Client ID của chủ dự án |
+| 27 | Giao diện trình đọc PDF theo ảnh | Đạt | 40 ảnh Foxit/iLovePDF: hộp thoại In đủ tùy chọn (v0.0.8) |
+| 28 | Quét tệp Office trên máy | Đạt | Note 9: 105 tệp |
+| 29 | Test Office vs MS Office, ảnh | Claude: test-doc-03 (ảnh nội bộ) · Windows: Antigravity A5 | Ảnh chứa tài liệu thật → chỉ nội bộ |
+| 30 | Hàm liên kết nhiều sheet/bảng tính | Đạt | selftest v018 6/6 |
+| 31 | Lưu khóa API | Đạt | có từ v0.1.7 |
+| 32 | AirDrop & QuickShare | Giới hạn | AirDrop là giao thức Apple |
+| 33 | DeX + chiếu TV, ảnh | Đạt | Note 9: DeX desktop + màn hình phụ + TV home; Android 14 emulator: màn hình phụ |
+
+### C. Trạng thái — sheet *Office Apps Creat & Update* (v0.1.9)
+| Yêu cầu | Trạng thái | Ghi chú |
+|---|---|---|
+| Tệp MS Office chưa tương thích/hiển thị đúng | **Sửa nhiều lỗi** | shiftFormula, Bảng Excel, [#This Row], freeze topLeftCell, đối tượng trong cột ẩn, sheet nạp chậm |
+| Lỗi con trỏ chuột khi mở Excel | Giữ bản sửa v0.1.7 | — |
+| Đồng nhất WebView / Native | Giữ v0.1.7 | Native mở lâu → đếm giây + chuyển sang Web (Android, Windows) |
+| Menu ẩn dưới nút ☰ góc trên trái | **Xong** | selftest + ảnh Note 9 |
+| Tích hợp tất cả tính năng các bộ Office | Một phần | Thêm hàm, bảng; không thể trọn vẹn trong một bản |
+| PowerPoint Animation | Giữ v0.1.7 | — |
+| Logo Yomi | Giữ v0.1.8 | — |
+| README theo mẫu + Download + Trang chủ/Chính sách | Cập nhật README v0.1.9 | Phần phát hành |
+| Free Claude Code | Giữ v0.1.8 | — |
+| Cập nhật phần mềm | Giữ v0.1.8 | — |
+
+### E. Kiểm thử Android (Claude)
+| Thiết bị | APK | Kết quả | Bằng chứng |
+|---|---|---|---|
+| Samsung Galaxy Note 9 SM-N960N, Android 10, arm64 (thiết bị thật) | Android10plus-arm64-v8a (19032) | **38/39** — selftest 53/53, mở 23/23 tệp, quét 105 tệp, DeX desktop, màn hình phụ TV + TV home, không văng; video scrcpy 0 MB → quay lại bằng adb screenrecord | `v019\shots\android\android_note9_*.png`, `v019\video\android\android_note9_v0.1.9.mp4` (14.9 MB) |
+| Emulator Android 6.0 API 23 x86_64 | Android6-7-x86_64 (19013) | **21/21** — selftest 53/53, 8/8 tệp | `android_a6_*`, video 2.2 MB |
+| Emulator Android 14 API 34 x86_64 + màn hình phụ | Android10plus-x86_64 (19033) | **21/22** — selftest 52/53 (thời gian chờ của bài kiểm thử menu ☰ — đã sửa), 6/6 tệp, TV | `android_a14_*`, video 2.5 MB |
+
+---
+
+| APK có 4 bản sửa (12:07) | Note 9 (máy thật) **35/36** selftest 56/56, mở 23/23 tệp, DeX (lỗi duy nhất: video scrcpy 0 MB); emulator Android 6 **21/21**, Android 14 + TV **22/22**, selftest 56/56 | job 222, 223 | `v019\shots\android\android_note9b_*`, `a6b_*`, `a14b_*` |
+
 ## v0.1.8 — 25/11/2026 (Claude + Google Antigravity `/swarm`)
 
 **Người thực hiện:** Claude (giao diện dùng chung, Android, tài liệu, phát hành) và Google Antigravity (Windows, đồng bộ mã nguồn tham chiếu, so sánh với MS Office, kiểm thử Note 9). Phân công: `v018\coord\PHAN_CONG_SWARM.md`.

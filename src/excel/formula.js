@@ -10,7 +10,10 @@ export function tokenize(src) {
   while (i < n) {
     const ch = src[i];
     if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t') { i++; continue; }
+    const st = i;   // v0.1.9: vị trí BẮT ĐẦU của token (shiftFormula/formulaRefs dùng t.p làm điểm bắt đầu — trước đây ghi vị trí kết thúc → R12 dịch thành "R12R13")
     if (ch === '"') { let j = i + 1, s = ''; while (j < n) { if (src[j] === '"') { if (src[j + 1] === '"') { s += '"'; j += 2; continue; } break; } s += src[j++]; } push('str', s); i = j + 1; continue; }
+    // v0.1.9: hàm/trường dấu chấm (A2.Team, A2.SetFields(…), (30).SetFields(…)) — chỉ khi '.' đứng ngay sau một giá trị
+    if (ch === '.' && toks.length && /^(ref|rp|sref|str)$/.test(toks[toks.length - 1].t) && /[A-Za-z_À-ỹ]/.test(src[i + 1] || '')) { push('dot'); i++; continue; }
     if (ch === '#') { const m = RE_ERR.exec(src.slice(i)); if (m) { push('err', m[0].toUpperCase()); i += m[0].length; continue; } }
     // sheet-qualified reference: 'My Sheet'!A1 or Sheet1!A1:B2 or [Book.xlsx]Sheet1!A1
     let sheet = null, j = i;
@@ -22,15 +25,15 @@ export function tokenize(src) {
       const r1 = +m[4] - 1, c1 = colIndex(m[2]);
       const ref = { sheet, r1, c1, r2: r1, c2: c1, ar1: !!m[3], ac1: !!m[1], ar2: !!m[3], ac2: !!m[1], kind: 'cell' };
       if (m[6]) { ref.r2 = +m[8] - 1; ref.c2 = colIndex(m[6]); ref.ar2 = !!m[7]; ref.ac2 = !!m[5]; ref.kind = 'range'; }
-      i = j + m[0].length; push('ref', ref); continue;
+      i = j + m[0].length; push('ref', ref, { p: st }); continue;
     }
     m = /^(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![\w(])/.exec(rest);
     if (m) {
       const c1 = colIndex(m[2]), c2 = colIndex(m[4]);
-      if (c1 < MAX_COLS && c2 < MAX_COLS) { i = j + m[0].length; push('ref', { sheet, r1: 0, c1, r2: MAX_ROWS - 1, c2, ar1: true, ar2: true, ac1: !!m[1], ac2: !!m[3], kind: 'col' }); continue; }
+      if (c1 < MAX_COLS && c2 < MAX_COLS) { i = j + m[0].length; push('ref', { sheet, r1: 0, c1, r2: MAX_ROWS - 1, c2, ar1: true, ar2: true, ac1: !!m[1], ac2: !!m[3], kind: 'col' }, { p: st }); continue; }
     }
     m = /^(\$?)(\d{1,7}):(\$?)(\d{1,7})(?![\w(])/.exec(rest);
-    if (m && (sheet || toks.length === 0 || /^(op|lp|comma|semi)$/.test(toks[toks.length - 1].t))) { i = j + m[0].length; push('ref', { sheet, r1: +m[2] - 1, c1: 0, r2: +m[4] - 1, c2: MAX_COLS - 1, ar1: !!m[1], ar2: !!m[3], ac1: true, ac2: true, kind: 'row' }); continue; }
+    if (m && (sheet || toks.length === 0 || /^(op|lp|comma|semi)$/.test(toks[toks.length - 1].t))) { i = j + m[0].length; push('ref', { sheet, r1: +m[2] - 1, c1: 0, r2: +m[4] - 1, c2: MAX_COLS - 1, ar1: !!m[1], ar2: !!m[3], ac1: true, ac2: true, kind: 'row' }, { p: st }); continue; }
     if (sheet) { // Sheet!Name
       const mm = /^[A-Za-z_\\][\w.]*/.exec(rest); if (mm) { push('name', mm[0], { sheet }); i = j + mm[0].length; continue; }
     }
@@ -89,7 +92,17 @@ export function parse(src) {
   }
   function primary() {
     let node = primary0();
-    while (peek() && peek().t === 'lp' && (node.t === 'fn' || node.t === 'paren' || node.t === 'name')) { next(); node = { t: 'invoke', f: node, args: callArgs() }; }
+    for (;;) {
+      const pk = peek(); if (!pk) break;
+      if (pk.t === 'lp' && (node.t === 'fn' || node.t === 'paren' || node.t === 'name')) { next(); node = { t: 'invoke', f: node, args: callArgs() }; continue; }
+      if (pk.t === 'dot') {   // v0.1.9: value.Func(args) → .FUNC(value, args); value.Field → FIELDVALUE(value, "Field")
+        next(); const t2 = peek(); if (!t2) throw E.VALUE;
+        if (t2.t === 'fn') { const call = primary0(); node = { t: 'fn', n: '.' + call.n, args: [node].concat(call.args) }; continue; }
+        if (t2.t === 'name') { next(); t2.v.split('.').forEach(fld => { node = { t: 'fn', n: 'FIELDVALUE', args: [node, { t: 'str', v: fld }] }; }); continue; }
+        throw E.NAME;
+      }
+      break;
+    }
     return node;
   }
   function primary0() {
@@ -160,6 +173,7 @@ export function num(v) {
   if (typeof v === 'boolean') return v ? 1 : 0;
   if (v instanceof Err) return v;
   if (typeof v === 'string') { if (v.trim() === '') return E.VALUE; const p = parseInput(v); return typeof p.v === 'number' ? p.v : E.VALUE; }
+  if (v && v._entity) return v.basic !== undefined ? num(v.basic) : E.VALUE;   // v0.1.9: số có thêm trường vẫn tính được; thực thể → #VALUE!
   return E.VALUE;
 }
 export function str(v) {
@@ -168,6 +182,7 @@ export function str(v) {
   if (typeof v === 'number') return generalNumber(v);
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
   if (v instanceof Err) return v;
+  if (v && v._entity) return v.basic !== undefined ? str(v.basic) : E.VALUE;   // v0.1.9: nối chuỗi với thực thể → #VALUE! như Excel (dùng VALUETOTEXT)
   return String(v);
 }
 export function bool(v) {
@@ -355,8 +370,12 @@ export class Calc {
         const def = this.wb.names[node.n.toUpperCase()] || this.wb.names[node.n];
         if (def == null) {
           // v0.0.6: eta-reduced lambdas — a bare function name used as a value (GROUPBY(..., SUM), MAP(x, ABS), PIVOTBY(..., AVERAGE))
+          // v0.1.9: tên bảng trần (ROWS(Table1), SUM(Table1)) = vùng dữ liệu của bảng, như Table1[#Data]
+          if (!node.sheet && ctx.sheet && ctx.sheet.wb && ctx.sheet.wb.sheets.some(sh => (sh.tables || []).some(x => x.name.toLowerCase() === node.n.toLowerCase()))) return this.structRef({ t: 'sref', table: node.n, spec: '' }, ctx);
           const fnName = node.n.toUpperCase();
           if (FN[fnName]) return new Lambda(['_ETA1', '_ETA2', '_ETA3'], { t: 'eta', n: fnName }, null);
+          // v0.1.9: x.Team (x là biến LET/tên định nghĩa giữ thực thể) → FIELDVALUE
+          if (node.n.indexOf('.') > 0 && FN.FIELDVALUE) { const parts = node.n.split('.'); let nd = { t: 'name', n: parts[0], sheet: node.sheet }; parts.slice(1).forEach(fld => { nd = { t: 'fn', n: 'FIELDVALUE', args: [nd, { t: 'str', v: fld }] }; }); return this.eval(nd, ctx); }
           throw E.NAME;
         }
         if (typeof def === 'object' && def.f) return this.eval(def._ast || (def._ast = parse(def.f)), ctx);
@@ -376,15 +395,15 @@ export class Calc {
     const t = (ctx.sheet.wb.sheets.reduce((acc, s) => acc || s.tables.find(x => x.name.toLowerCase() === node.table.toLowerCase()) && { s, x: s.tables.find(x => x.name.toLowerCase() === node.table.toLowerCase()) }, null));
     if (!t) throw E.REF;
     const { s, x } = t; const spec = node.spec.replace(/[\[\]]/g, '').split(',').map(z => z.trim());
-    let r1 = x.r1 + 1, r2 = x.r2, c1 = x.c1, c2 = x.c2;
+    let r1 = x.r1 + (x.header === false ? 0 : 1), r2 = x.r2 - (x.totals ? 1 : 0), c1 = x.c1, c2 = x.c2;   // v0.1.9: bảng không tiêu đề / có hàng tổng
     for (const sp of spec) {
-      if (/^#all$/i.test(sp)) { r1 = x.r1; } else if (/^#headers$/i.test(sp)) { r1 = r2 = x.r1; } else if (/^#data$/i.test(sp)) { /* default */ }
-      else if (/^#this row$/i.test(sp) || /^@/.test(sp)) { r1 = r2 = ctx.r; const col = sp.replace(/^@/, ''); if (col) { const ci = this.tableCol(s, x, col); c1 = c2 = ci; } }
+      if (/^#all$/i.test(sp)) { r1 = x.r1; r2 = x.r2; } else if (/^#totals$/i.test(sp)) { r1 = r2 = x.r2; } else if (/^#headers$/i.test(sp)) { r1 = r2 = x.r1; } else if (/^#data$/i.test(sp)) { /* default */ }
+      else if (/^#this row$/i.test(sp) || /^@/.test(sp)) { r1 = r2 = ctx.r; const col = /^@/.test(sp) ? sp.slice(1).trim() : ''; if (col) { const ci = this.tableCol(s, x, col); c1 = c2 = ci; } }   // v0.1.9: [#This Row] không phải tên cột (trước đây → #REF!)
       else if (sp) { const ci = this.tableCol(s, x, sp); c1 = c2 = ci; }
     }
     return new Ref(s, r1, c1, r2, c2);
   }
-  tableCol(s, x, name) { for (let c = x.c1; c <= x.c2; c++) if (String(s.value(x.r1, c)).toLowerCase() === name.toLowerCase()) return c; throw E.REF; }
+  tableCol(s, x, name) { if (x.cols) { const i = x.cols.findIndex(n => String(n).toLowerCase() === String(name).toLowerCase()); if (i >= 0) return x.c1 + i; } for (let c = x.c1; c <= x.c2; c++) if (String(s.value(x.r1, c)).toLowerCase() === name.toLowerCase()) return c; throw E.REF; }
   unop(v, f) {
     if (v instanceof Ref) v = this.deref(v, true);
     if (isArr(v)) return v.map(row => row.map(x => x instanceof Err ? x : f(x)));
@@ -414,7 +433,7 @@ export class Calc {
   scalarOp(op, a, b) {
     if (a instanceof Err) return a; if (b instanceof Err) return b;
     switch (op) {
-      case '&': { const x = str(a), y = str(b); return x + y; }
+      case '&': { const x = str(a), y = str(b); if (x instanceof Err) return x; if (y instanceof Err) return y; return x + y; }
       case '=': return cmp(a, b) === 0;
       case '<>': return cmp(a, b) !== 0;
       case '<': return cmp(a, b) < 0;
@@ -504,7 +523,7 @@ function refLen(f, start) {
   return m ? m[0].length : 0;
 }
 export function refText(R, dr, dc) {
-  const sh = R.sheet ? (/^[A-Za-z_][\w.]*$/.test(R.sheet) ? R.sheet : "'" + R.sheet.replace(/'/g, "''") + "'") + '!' : '';
+  const sh = R.sheet ? ((/^[A-Za-z_][\w]*$/.test(R.sheet) && !/^[A-Za-z]{1,3}\d+$/.test(R.sheet)) ? R.sheet : "'" + R.sheet.replace(/'/g, "''") + "'") + '!' : '';   // v0.1.9: tên có dấu chấm / giống địa chỉ ô → đặt trong nháy như Excel
   const sr = (r, a) => a ? r : r + (dr || 0), sc = (c, a) => a ? c : c + (dc || 0);
   const bad = v => v < 0;
   if (R.kind === 'col') { const c1 = sc(R.c1, R.ac1), c2 = sc(R.c2, R.ac2); if (bad(c1) || bad(c2)) return '#REF!'; return sh + (R.ac1 ? '$' : '') + colName(c1) + ':' + (R.ac2 ? '$' : '') + colName(c2); }

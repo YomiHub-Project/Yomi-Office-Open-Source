@@ -67,6 +67,11 @@ async function boot() {
   }
   else if (demo) { shell.showStart(); setTimeout(() => import('./core/demo8.js').then(D => D.run(shell, demo[1])), 400); }
   else if (m) shell.newDoc(m[1]);
+  // v0.1.9: route kiểm thử hiển thị — chỉ nhận đường dẫn tương đối cùng nguồn (không có '//' hay ':'), dùng cho Edge headless chụp so sánh với MS Office
+  else if (/^openurl=/.test(hash) && !/[:\\]|\/\//.test(decodeURIComponent(hash.slice(8)))) {
+    shell.showStart(); const u = decodeURIComponent(hash.slice(8));
+    fetch(u).then(r => r.arrayBuffer()).then(b => shell.openFile({ name: u.split('/').pop(), bytes: new Uint8Array(b), here: true })).catch(e => console.log('OOSTEST openurl FAIL ' + e));
+  }
   else if (o) { shell.showStart(); Host.takeStash(o[1]).then(files => files.forEach(f => { f.here = true; shell.openFile(f); })); }
   else shell.showStart();
   if (hash === 'selftest') setTimeout(() => runSelfTest(shell), 600);

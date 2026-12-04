@@ -33,6 +33,7 @@
 
 ## 📝 Mục lục
 - [Giới thiệu](#-giới-thiệu)
+- [Có gì mới trong v0.1.9](#-có-gì-mới-trong-v019)
 - [Tính năng](#-tính-năng)
 - [Cài đặt](#-cài-đặt)
 - [Sử dụng](#-sử-dụng)
@@ -45,11 +46,18 @@
 ## 🧐 Giới thiệu
 **Yomi-Office Open Source** là bộ ứng dụng văn phòng mở trọn vẹn tệp Microsoft Office (.docx, .xlsx, .pptx, .doc, .xls, .ppt, .xlsm…) và OpenDocument (.odt, .ods, .odp) ngay trên điện thoại Android và máy tính Windows. Ứng dụng có hai engine: trình soạn thảo riêng (gọn nhẹ, chạy được trên Android 6.0) và engine Native dựa trên LibreOffice để hiển thị đúng chuẩn Microsoft Office. Mọi tính năng chính hoạt động **không cần Internet**, dữ liệu nằm trên máy của bạn.
 
+## 🆕 Có gì mới trong v0.1.9
+- **Excel:** hàm mới IMPORTTEXT, IMPORTCSV, ENTITY, FORMATNUMBER và nhóm hàm dấu chấm (`.SetFields`, `.GetFields`, `.HasField`…); đọc/ghi **Bảng Excel (Table)** trong .xlsx; sửa lỗi công thức dùng chung (shared formula) bị sai tham chiếu, `[#This Row]`, vùng cố định (freeze) tính theo ô góc trên trái, đối tượng trong cột ẩn, sheet nạp chậm bị trống.
+- **Giao diện:** menu ứng dụng ẩn dưới nút ☰ ở góc trên bên trái, bấm mới mở ra.
+- **Word & PowerPoint:** hiển thị phương trình Word (OMML) bằng KaTeX; đọc/ghi hiệu ứng xuất hiện của PowerPoint trong .pptx; sửa `IF` theo mảng và tên bảng `ROWS(Table1)` trong Excel.
+- **Kiểm thử:** bộ tài liệu thử công khai `test/Test Office Public` (25 tệp giả lập) + tự kiểm tra `#selftest` 56 mục.
+- **Bộ cài:** Android 6.0+ (9 APK theo phiên bản Android × CPU) và Windows 7+ (Setup .exe, .msi, bản portable, .appxbundle cho Windows 10/11).
+
 ## ✨ Tính năng
 | Ứng dụng | Tính năng chính |
 |---|---|
 | **Word** | Soạn thảo đầy đủ Ribbon, thước kẻ, phân trang & ngắt trang thật, phối thư (Mail Merge) từ Excel, mục lục, chú thích, phương trình, macro VBA (.docm) |
-| **Excel** | Hơn 500 hàm Excel 365 (XLOOKUP, LAMBDA, SEQUENCE, PIVOTBY…), hàm liên kết nhiều sheet / 3D / nhiều bảng tính `[Book.xlsx]Sheet!A1`, PivotTable, định dạng có điều kiện, xác thực dữ liệu, ngắt trang, VBA & macro (.xlsm), JSA kiểu WPS |
+| **Excel** | Hơn 535 hàm Excel 365 (XLOOKUP, LAMBDA, PIVOTBY, IMPORTTEXT/IMPORTCSV, kiểu dữ liệu tự tạo ENTITY + hàm dấu chấm `.SetFields()`…), Bảng Excel (`Table1[[#This Row],[Cột]]`), hàm liên kết nhiều sheet / 3D / nhiều bảng tính `[Book.xlsx]Sheet!A1`, PivotTable, định dạng có điều kiện, xác thực dữ liệu, ngắt trang, VBA & macro (.xlsm), JSA kiểu WPS |
 | **PowerPoint** | Trình chiếu, chuyển tiếp & hoạt hình ghi vào .pptx, ghi âm thuyết minh, VBA (.pptm), mẫu slide |
 | **PDF** | Đọc, chú thích, ký, đặt/gỡ mật khẩu, nén, ghép tệp, tách ảnh, ảnh ↔ PDF, PDF → Word/PowerPoint/Excel/PDF-A, **OCR tiếng Việt + tiếng Anh ngoại tuyến** |
 | **CamScanner** | Chụp tài liệu, tự nhận mép giấy, nắn phối cảnh, lọc đen trắng, xuất PDF |
@@ -67,21 +75,21 @@ Bấm **[⬇️ Tải về](https://github.com/YomiHub-Project/Yomi-Office-Open-
 
 | Phiên bản Android | arm64-v8a | armeabi-v7a | x86_64 |
 |---|---|---|---|
-| Android 10 trở lên | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Android10plus-arm64-v8a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Android10plus-armeabi-v7a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Android10plus-x86_64.apk) |
-| Android 8.0 – 9 | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Android8-9-arm64-v8a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Android8-9-armeabi-v7a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Android8-9-x86_64.apk) |
-| Android 6.0 – 7.1 | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Android6-7-arm64-v8a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Android6-7-armeabi-v7a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Android6-7-x86_64.apk) |
+| Android 10 trở lên | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Android10plus-arm64-v8a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Android10plus-armeabi-v7a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Android10plus-x86_64.apk) |
+| Android 8.0 – 9 | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Android8-9-arm64-v8a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Android8-9-armeabi-v7a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Android8-9-x86_64.apk) |
+| Android 6.0 – 7.1 | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Android6-7-arm64-v8a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Android6-7-armeabi-v7a.apk) | [APK](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Android6-7-x86_64.apk) |
 
 **Windows** — `Setup.exe` (cài đặt), `.msi` (cài đặt doanh nghiệp/GPO), `portable.zip` (không cần cài: giải nén rồi chạy):
 
 | Windows | Setup .exe | .msi | Portable .zip |
 |---|---|---|---|
-| Windows 10/11 x64 | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win10-11-x64-Setup.exe) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win10-11-x64.msi) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win10-11-x64-portable.zip) |
-| Windows 10/11 x86 | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win10-11-x86-Setup.exe) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win10-11-x86.msi) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win10-11-x86-portable.zip) |
-| Windows 10/11 ARM64 | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win10-11-ARM64-Setup.exe) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win10-11-ARM64.msi) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win10-11-ARM64-portable.zip) |
-| Windows 7/8.1 x64 | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win7-8.1-x64-Setup.exe) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win7-8.1-x64.msi) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win7-8.1-x64-portable.zip) |
-| Windows 7/8.1 x86 | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win7-8.1-x86-Setup.exe) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win7-8.1-x86.msi) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-Win7-8.1-x86-portable.zip) |
+| Windows 10/11 x64 | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win10-11-x64-Setup.exe) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win10-11-x64.msi) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win10-11-x64-portable.zip) |
+| Windows 10/11 x86 | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win10-11-x86-Setup.exe) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win10-11-x86.msi) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win10-11-x86-portable.zip) |
+| Windows 10/11 ARM64 | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win10-11-ARM64-Setup.exe) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win10-11-ARM64.msi) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win10-11-ARM64-portable.zip) |
+| Windows 7/8.1 x64 | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win7-8.1-x64-Setup.exe) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win7-8.1-x64.msi) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win7-8.1-x64-portable.zip) |
+| Windows 7/8.1 x86 | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win7-8.1-x86-Setup.exe) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win7-8.1-x86.msi) | [tải](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-Win7-8.1-x86-portable.zip) |
 
-Gói `.appxbundle` (Windows 10 1809+ / 11): [tải tại đây](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8.appxbundle) — ký bằng chứng chỉ tự tạo, cần cài [`DevCert.cer`](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.8/Yomi-Office-Open-Source-0.1.8-DevCert.cer) vào *Trusted People* trước.
+Gói `.appxbundle` (Windows 10 1809+ / 11): [tải tại đây](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9.appxbundle) — ký bằng chứng chỉ tự tạo, cần cài [`DevCert.cer`](https://github.com/YomiHub-Project/Yomi-Office-Open-Source/releases/download/v0.1.9/Yomi-Office-Open-Source-0.1.9-DevCert.cer) vào *Trusted People* trước.
 
 Hướng dẫn chọn bộ cài, dung lượng từng tệp và mã SHA-256: trang **[Tải Xuống](https://yomihub-project.github.io/Yomi-Website/yomi-office/download.html)**.
 

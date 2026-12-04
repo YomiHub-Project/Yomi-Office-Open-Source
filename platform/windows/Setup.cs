@@ -1,4 +1,4 @@
-// Office Open Source v0.0.8 - Setup (Windows 7+, .NET Framework 4.0+, x86/x64/ARM64)
+// Yomi-Office Open Source v0.1.9 - Setup (Windows 7+, .NET Framework 4.0+, x86/x64/ARM64)
 // Per-user install (no admin), Vietnamese UI, DPI-aware fonts, silent mode: Setup.exe /S [/D=C:\path]
 using System;
 using System.Collections.Generic;
@@ -13,17 +13,17 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Yomi-Office Open Source 0.1.8 Setup")]
+[assembly: AssemblyTitle("Yomi-Office Open Source 0.1.9 Setup")]
 [assembly: AssemblyProduct("Yomi-Office Open Source")]
-[assembly: AssemblyVersion("0.1.8.0")]
-[assembly: AssemblyFileVersion("0.1.8.0")]
+[assembly: AssemblyVersion("0.1.9.0")]
+[assembly: AssemblyFileVersion("0.1.9.0")]
 [assembly: AssemblyCompany("Yomi-Office Open Source Project")]
 
 namespace OfficeOpenSourceSetup
 {
     static class Program
     {
-        public const string Ver = "0.1.8";
+        public const string Ver = "0.1.9";
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         public static string DefaultDir { get { return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"), "YomiOfficeOpenSource"); } }
 
@@ -49,16 +49,22 @@ namespace OfficeOpenSourceSetup
             return 0;
         }
 
+        static readonly string[] UninstallSubKeys = {
+            @"Software\Microsoft\Windows\CurrentVersion\Uninstall\YomiOfficeOpenSource",
+            @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OfficeOpenSource"
+        };
         public static string ExistingDir()
         {
-            foreach (string sub in new[] { @"Software\Microsoft\Windows\CurrentVersion\Uninstall\YomiOfficeOpenSource", @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OfficeOpenSource" })
-                try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(sub)) { if (k != null) { string d = k.GetValue("InstallLocation") as string; if (!string.IsNullOrEmpty(d)) return d; } } } catch { }
+            foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                foreach (string sub in UninstallSubKeys)
+                    try { using (RegistryKey k = root.OpenSubKey(sub)) { if (k != null) { string d = k.GetValue("InstallLocation") as string; if (!string.IsNullOrEmpty(d)) return d; } } } catch { }
             return null;
         }
         public static string ExistingVersion()
         {
-            foreach (string sub in new[] { @"Software\Microsoft\Windows\CurrentVersion\Uninstall\YomiOfficeOpenSource", @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OfficeOpenSource" })
-                try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(sub)) { if (k != null) return k.GetValue("DisplayVersion") as string; } } catch { }
+            foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                foreach (string sub in UninstallSubKeys)
+                    try { using (RegistryKey k = root.OpenSubKey(sub)) { if (k != null) return k.GetValue("DisplayVersion") as string; } } catch { }
             return null;
         }
 
@@ -66,8 +72,20 @@ namespace OfficeOpenSourceSetup
         public static void Install(string dir, bool desktop, bool startMenu, bool assoc, Action<int, string> progress)
         {
             dir = Path.GetFullPath(dir);
-            // close a running copy from that folder (upgrade)
-            foreach (Process p in Process.GetProcessesByName("OfficeOpenSource")) { try { if (p.MainModule.FileName.StartsWith(dir, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); } } catch { } }
+            string prevDir = ExistingDir();
+            // close a running copy from target or previous install folder (upgrade)
+            foreach (Process p in Process.GetProcessesByName("OfficeOpenSource"))
+            {
+                try
+                {
+                    string fn = p.MainModule.FileName;
+                    if (fn.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || (!string.IsNullOrEmpty(prevDir) && fn.StartsWith(prevDir, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        p.Kill(); p.WaitForExit(3000);
+                    }
+                }
+                catch { }
+            }
             string appDir = Path.Combine(dir, "app");
             if (Directory.Exists(appDir)) try { Directory.Delete(appDir, true); } catch { }
             Directory.CreateDirectory(dir);
@@ -99,7 +117,10 @@ namespace OfficeOpenSourceSetup
             if (desktop) Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Yomi-Office Open Source.lnk"), exe, dir);
             if (startMenu) Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Yomi-Office Open Source.lnk"), exe, dir);
             if (assoc) try { Process.Start(new ProcessStartInfo(exe, "--register") { UseShellExecute = false }).WaitForExit(10000); } catch { }
-            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\OfficeOpenSource"))
+            // Migrate legacy OfficeOpenSource uninstall key -> YomiOfficeOpenSource
+            try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\OfficeOpenSource", false); } catch { }
+            try { Registry.LocalMachine.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\OfficeOpenSource", false); } catch { }
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\YomiOfficeOpenSource"))
             {
                 k.SetValue("DisplayName", "Yomi-Office Open Source");
                 k.SetValue("DisplayVersion", Ver);

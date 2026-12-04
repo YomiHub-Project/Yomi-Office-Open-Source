@@ -27,3 +27,4 @@
 - Làm sạch TECHNICAL_UPDATE_NOTES (serial, tên tài liệu) và `test_compare_v018.ps1` (tự chọn .docx đầu tiên).
 - Chuyển `v005\deps` → `v018\deps`, `v016\lo` → `v018\lo`; sửa build.gradle, build_v018_android/windows.ps1, build.js, Launcher.cs; build web + gradle mergeJniLibs chạy lại OK.
 - Xóa phiên bản cũ (sau khi chủ dự án xác nhận): v005–v017, app Flutter, desktop_client, scripts, tools, logo, Screenshot, logs, .dmp, bat/release notes cũ, output v0.0.1–v0.1.7 … (~76 GB). Không đụng `D:\yh` (dùng chung nhiều dự án).
+- 09:39 Chủ dự án giao Claude tự quyết: gỡ `test/tests/ADE_4.5_Installer.exe` (bộ cài Adobe, bên thứ ba) khỏi repo, commit ebd9c2a; KHÔNG viết lại lịch sử Git (serial cũ trong commit trước, rủi ro thấp); bộ tài liệu thử sạch ghi vào BACKLOG_v0.1.9.

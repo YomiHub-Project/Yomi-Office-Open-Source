@@ -6,8 +6,8 @@ android {
         applicationId 'com.officeopensource.office_open_source'
         minSdk 23
         targetSdk 35
-        versionCode 18
-        versionName '0.1.8'
+        versionCode 19
+        versionName '0.1.9'
         // v0.1.8: 3 ABI (arm64-v8a, armeabi-v7a, x86_64) — x86 32-bit bỏ (không còn thiết bị thực tế), mỗi APK chỉ chứa thư viện của 1 CPU
         // (không dùng ndk.abiFilters: AGP báo xung đột với splits.abi — splits bên dưới quyết định CPU của từng APK)
     }
@@ -31,19 +31,19 @@ android {
     flavorDimensions 'android'
     productFlavors {
         // v0.1.6: + android8 (8.0-9, API 26-28). Every flavor embeds the LibreOffice core (LibreOfficeKit) for native rendering.
-        // v0.1.8: bộ cài theo CPU × phiên bản Android (chủ dự án chọn). versionCode = 18000 + 10*flavor + ABI (> mọi bản 0.1.7: 1701–1704)
-        legacy    { dimension 'android'; minSdk 23; versionCode 18010; versionNameSuffix '-android6';  buildConfigField 'String', 'EDITION', '"Android6-7"' }
-        android8  { dimension 'android'; minSdk 26; versionCode 18020; versionNameSuffix '-android8';  buildConfigField 'String', 'EDITION', '"Android8-9"' }
-        modern    { dimension 'android'; minSdk 29; versionCode 18030; versionNameSuffix '-android10'; buildConfigField 'String', 'EDITION', '"Android10plus"' }
-        universal { dimension 'android'; minSdk 23; versionCode 18040; versionNameSuffix '-universal'; buildConfigField 'String', 'EDITION', '"Android6plus-universal"' } // không phát hành ở v0.1.8
+        // v0.1.9 (giữ cách chia của v0.1.8): bộ cài theo CPU × phiên bản Android (chủ dự án chọn). versionCode = 19000 + 10*flavor + ABI (> mọi bản 0.1.7: 1701–1704)
+        legacy    { dimension 'android'; minSdk 23; versionCode 19010; versionNameSuffix '-android6';  buildConfigField 'String', 'EDITION', '"Android6-7"' }
+        android8  { dimension 'android'; minSdk 26; versionCode 19020; versionNameSuffix '-android8';  buildConfigField 'String', 'EDITION', '"Android8-9"' }
+        modern    { dimension 'android'; minSdk 29; versionCode 19030; versionNameSuffix '-android10'; buildConfigField 'String', 'EDITION', '"Android10plus"' }
+        universal { dimension 'android'; minSdk 23; versionCode 19040; versionNameSuffix '-universal'; buildConfigField 'String', 'EDITION', '"Android6plus-universal"' } // không phát hành ở v0.1.8
     }
     splits {
         abi { enable true; reset(); include 'arm64-v8a', 'armeabi-v7a', 'x86_64'; universalApk false }
     }
     sourceSets {
-        main.jniLibs.srcDirs += [rootProject.file('../../../lo/android/jniLibs')]
-        main.assets.srcDirs  += [rootProject.file('../../../lo/android/assets')]
-        android8.assets.srcDirs = ['src/universal/assets', rootProject.file('../../../lo/android/assets')]
+        main.jniLibs.srcDirs += [rootProject.file('../../../../v018/lo/android/jniLibs')]
+        main.assets.srcDirs  += [rootProject.file('../../../../v018/lo/android/assets')]
+        android8.assets.srcDirs = ['src/universal/assets', rootProject.file('../../../../v018/lo/android/assets')]
     }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }

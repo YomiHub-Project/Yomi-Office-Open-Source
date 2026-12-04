@@ -279,7 +279,7 @@ export async function runSelfTest(shell) {
   });
 
   // ---------------- v0.1.8
-  await t('v018 Tên & phiên bản: Yomi-Office Open Source 0.1.8', async () => { const U = await import('./util.js'); if (U.APP_NAME !== 'Yomi-Office Open Source' || U.VERSION !== '0.1.8') throw new Error(U.APP_NAME + ' ' + U.VERSION); return U.APP_NAME + ' ' + U.VERSION; });
+  await t('v019 Tên & phiên bản: Yomi-Office Open Source 0.1.9', async () => { const U = await import('./util.js'); if (U.APP_NAME !== 'Yomi-Office Open Source' || U.VERSION !== '0.1.9') throw new Error(U.APP_NAME + ' ' + U.VERSION); return U.APP_NAME + ' ' + U.VERSION; });
   await t('v018 Excel: hàm liên kết nhiều sheet, 3D và nhiều bảng tính (Feature Check #30)', async () => {
     const M = await import('../excel/model.js'); const F = await import('../excel/formula.js'); const K = (r, c) => r * 20000 + c;
     const wb = new M.Workbook(); const a = wb.addSheet('Sheet1'), b = wb.addSheet('Sheet2'), c = wb.addSheet('Sheet3');
@@ -305,9 +305,87 @@ export async function runSelfTest(shell) {
     const files = await D.scan(); return files ? files.length + ' tệp Office' : 'host chưa hỗ trợ';
   });
 
+  // ---------------- v0.1.9
+  await t('v019 Menu ứng dụng ẩn dưới nút ☰ (Office Apps Creat & Update)', async () => {
+    shell.showStart && shell.showStart();
+    await new Promise(r => setTimeout(r, 60));
+    const v = document.querySelector('.start.rail-drawer'), btn = document.querySelector('.start-menu-btn'), rail = document.querySelector('.start-rail');
+    if (!v || !btn || !rail) throw new Error('thiếu nút ☰ hoặc ngăn kéo');
+    if (v.classList.contains('rail-open')) throw new Error('menu đang mở sẵn');
+    const x0 = rail.getBoundingClientRect().right; if (x0 > 2) throw new Error('rail chưa ẩn: right=' + x0);
+    btn.click();
+    if (!v.classList.contains('rail-open') || btn.getAttribute('aria-expanded') !== 'true') throw new Error('bấm ☰ không mở');
+    // chờ hiệu ứng trượt (0,22 s) — máy/emulator chậm cần lâu hơn: thăm dò tới 1,5 s
+    let x1 = -999; for (let k = 0; k < 15; k++) { await new Promise(r => setTimeout(r, 100)); x1 = rail.getBoundingClientRect().left; if (x1 >= -2) break; }
+    if (x1 < -2) throw new Error('rail chưa trượt ra sau 1,5 s: left=' + x1);
+    document.querySelector('.rail-scrim').click(); await new Promise(r => setTimeout(r, 50));
+    if (v.classList.contains('rail-open')) throw new Error('bấm nền mờ không đóng');
+    return 'ẩn → mở → đóng';
+  });
+  await t('v019 Excel: IMPORTTEXT / IMPORTCSV (hàm Excel 2025, Feature Check #6/#11)', async () => {
+    const F = await import('../excel/functions3.js'); const P = await import('../excel/formula.js');
+    if (!P.FN.IMPORTTEXT || !P.FN.IMPORTCSV) throw new Error('chưa đăng ký');
+    const rows = F.splitDelimited('Tên,"Số, lượng"\r\nA,3\r\n"B ""x""",4.5', ',');
+    const m = F.shapeRows(rows, 1, null);
+    if (m.length !== 2 || m[0][0] !== 'A' || m[0][1] !== 3 || m[1][0] !== 'B "x"' || m[1][1] !== 4.5) throw new Error(JSON.stringify(m));
+    if (F.splitDelimited('a\tb\n1\t2')[0].length !== 2 || F.splitDelimited('a;b;c')[0].length !== 3) throw new Error('tự nhận dấu phân cách sai');
+    return 'phân tích CSV/TSV + bỏ/lấy hàng';
+  });
+
+  await t('v019 Excel: ENTITY, FORMATNUMBER và hàm dấu chấm (.SetFields, .GetFields…) — hàm mới Excel 365', async () => {
+    const M = await import('../excel/model.js'); const F = await import('../excel/formula.js'); await import('../excel/entity.js'); const K = (r, c) => r * 20000 + c;
+    const wb = new M.Workbook(); const s = wb.addSheet('Sheet1'); s.cells.set(K(0, 0), { v: 'Ada' }); s.cells.set(K(0, 1), { v: 'Design' }); s.cells.set(K(0, 3), { v: 12.5 });
+    const cases = [['ENTITY(A1,"Name",A1,"Team",B1)', 'Ada'], ['A11.Team', 'Design'], ['A11.SetFields("Team","Research").Team', 'Research'], ['ROWS(A11.GetFields())', '2'], ['A11.HasField("Age")', 'false'], ['(30).SetFields("Unit","g")+1', '31'], ['FORMATNUMBER(D1,"0.00")*2', '25'], ['"x"&VALUETOTEXT(A11)', 'xAda'], ['LET(e,A11,e.Name)', 'Ada']];
+    cases.forEach((x, i) => s.cells.set(K(10 + i, 0), { f: x[0] })); new F.Calc(wb).recalc();
+    const bad = cases.filter((x, i) => String(s.get(10 + i, 0).v) !== x[1]).map((x, i) => x[0]);
+    if (bad.length) throw new Error('sai: ' + bad.join(', ')); return cases.length + '/' + cases.length + ' công thức đúng';
+  });
+
+  await t('v019 Excel: Bảng (Table) đọc/ghi .xlsx + Table1[[#This Row],[Cột]] + công thức dùng chung', async () => {
+    const M = await import('../excel/model.js'); const F = await import('../excel/formula.js'); const X = await import('../excel/xlsx.js'); const K = (r, c) => r * 20000 + c;
+    const wb = new M.Workbook(); const s = wb.addSheet('Dữ.liệu');
+    ['Tên', 'SL', 'Giá'].forEach((h, i) => s.cells.set(K(0, i), { v: h })); [['a', 2, 10], ['b', 3, 20]].forEach((r, j) => r.forEach((v, i) => s.cells.set(K(1 + j, i), { v })));
+    s.tables.push({ name: 'Table1', r1: 0, c1: 0, r2: 2, c2: 2, header: true, totals: false, filter: true, cols: ['Tên', 'SL', 'Giá'] });
+    s.cells.set(K(1, 3), { f: 'Table1[[#This Row],[SL]]*Table1[[#This Row],[Giá]]' }); s.cells.set(K(2, 3), { f: 'Table1[[#This Row],[SL]]*Table1[[#This Row],[Giá]]' });
+    s.cells.set(K(4, 0), { f: "'Dữ.liệu'!B2+B3" });
+    if (F.shiftFormula('IF(R12="","",ROW(L12)-10)', 1, 0) !== 'IF(R13="","",ROW(L13)-10)') throw new Error('shiftFormula sai: ' + F.shiftFormula('IF(R12="","",ROW(L12)-10)', 1, 0));
+    new F.Calc(wb).recalc();
+    const bytes = await X.writeXlsx(wb); const wb2 = new M.Workbook(); await X.readXlsx(wb2, bytes); new F.Calc(wb2).recalc(); const s2 = wb2.sheets[0];
+    if (!s2.tables.length || s2.tables[0].name !== 'Table1') throw new Error('không đọc lại được bảng');
+    const got = [s2.get(1, 3).v, s2.get(2, 3).v, s2.get(4, 0).v].join(',');
+    if (got !== '20,60,5') throw new Error('kết quả ' + got); return 'bảng + [#This Row] + sheet có dấu chấm: ' + got;
+  });
+
+  // v0.1.9 (sau kiểm thử bộ Test Office Public của Antigravity)
+  await t('v019 Excel: IF điều kiện mảng trong SUM + tên bảng trần ROWS(Table1)', async () => {
+    const M = await import('../excel/model.js'); const F = await import('../excel/formula.js'); const K = (r, c) => r * 20000 + c;
+    const wb = new M.Workbook(); const s = wb.addSheet('Sheet1');
+    ['Tên', 'SL'].forEach((h, i) => s.cells.set(K(0, i), { v: h })); [['a', 2], ['b', 5], ['c', 7]].forEach((r, j) => r.forEach((v, i) => s.cells.set(K(1 + j, i), { v })));
+    s.tables.push({ name: 'Table1', r1: 0, c1: 0, r2: 3, c2: 1, header: true, totals: false, cols: ['Tên', 'SL'] });
+    const cases = [['SUM(IF({1,2,3,4}>2,{1,2,3,4}))', '7'], ['SUM(IF(B2:B4>3,B2:B4))', '12'], ['SUM(IF({1;2;3}>1,{10;20;30},{1;1;1}))', '51'], ['ROWS(Table1)', '3'], ['COLUMNS(Table1)', '2'], ['SUM(Table1[SL])', '14']];
+    cases.forEach((x, i) => s.cells.set(K(10 + i, 0), { f: x[0] })); new F.Calc(wb).recalc();
+    const bad = cases.filter((x, i) => String(s.get(10 + i, 0).v) !== x[1]).map(x => x[0]);
+    if (bad.length) throw new Error('sai: ' + bad.join(', ')); return cases.length + '/' + cases.length + ' công thức đúng';
+  });
+  await t('v019 Word: phương trình OMML (<m:oMath>) → LaTeX/KaTeX', async () => {
+    const O = await import('../word/omml.js');
+    const xml = '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x=</m:t></m:r><m:f><m:num><m:r><m:t>-b±</m:t></m:r><m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e><m:sSup><m:e><m:r><m:t>b</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup><m:r><m:t>-4ac</m:t></m:r></m:e></m:rad></m:num><m:den><m:r><m:t>2a</m:t></m:r></m:den></m:f></m:oMath>';
+    const lx = O.ommlToLatex(new DOMParser().parseFromString(xml, 'application/xml').documentElement);
+    if (lx !== 'x=\\frac{-b\\pm \\sqrt{b^2-4ac}}{2a}') throw new Error(lx);
+    const k = await KaTeX(); const html = k.renderToString(lx, { throwOnError: true }); return html.indexOf('katex') >= 0 ? lx : false;
+  });
+  await t('v019 PowerPoint: hiệu ứng xuất hiện (<p:timing>) lưu → mở lại', async () => {
+    const p9 = await docOf('ppt'); const o = p9.slides[0].objects[0]; if (!o) throw new Error('trang trống'); o.anim = 'flyLeft'; p9.slides[0].transition = 'push';
+    const b = await p9.save('pptx'); const p10 = await docOf('ppt'); await p10.load(b, 'pptx');
+    const a = p10.slides[0].objects.map(x => x.anim).filter(Boolean).join(','); const tr = p10.slides[0].transition;
+    if (a !== 'flyLeft' || tr !== 'push') throw new Error('anim=' + a + ' transition=' + tr); return 'flyLeft + push';
+  });
+
   const summary = 'OOSTEST DONE | ' + pass + ' passed, ' + fail + ' failed';
   console.log(summary);
   window.OOS_TEST_RESULT = { pass, fail, lines: out };
+  // v0.1.9: ghi kết quả vào DOM để Edge headless (--dump-dom) đọc được trên Windows, không phụ thuộc log console
+  try { document.documentElement.setAttribute('data-oostest', summary); const pre = document.createElement('pre'); pre.id = 'oostest-out'; pre.style.display = 'none'; pre.textContent = out.join('\n') + '\n' + summary; document.body.appendChild(pre); } catch (e) {}
   shell.showStart && shell.showStart();
   return window.OOS_TEST_RESULT;
 }

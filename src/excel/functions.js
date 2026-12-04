@@ -217,7 +217,12 @@ def('COUNTUNIQUE', STAT, 'value1, ...', 'Đếm số giá trị duy nhất (mở
 def('IF', LOGIC, 'logical_test, [value_if_true], [value_if_false]', 'Trả về giá trị tùy theo điều kiện đúng/sai.', (args, ctx, calc) => {
   let t = calc.eval(args[0], ctx);
   if (t instanceof Ref) t = calc.deref(t, true);
-  if (isArr(t)) return t.map(row => row.map(v => { const b = bool(v); if (b instanceof Err) return b; const br = b ? args[1] : args[2]; if (!br || br.t === 'missing') return b ? (args[1] ? 0 : true) : false; const r = calc.eval(br, ctx); return r instanceof Ref ? calc.deref(r, true) : r; }));
+  if (isArr(t)) {
+    // v0.1.9: nhánh trả về mảng thì lấy PHẦN TỬ cùng vị trí (có lan 1 hàng/1 cột như Excel) — trước đây trả nguyên mảng vào từng ô → SUM(IF({1,2,3,4}>2,{1,2,3,4})) = 0
+    const cache = {}; const branch = k => { if (!(k in cache)) { const br = args[k]; if (!br || br.t === 'missing') cache[k] = undefined; else { const r = calc.eval(br, ctx); cache[k] = r instanceof Ref ? calc.deref(r, true) : r; } } return cache[k]; };
+    const pick = (r, i, j) => { if (!isArr(r)) return r; const row = r.length === 1 ? r[0] : r[i]; if (!row) return E.NA; const v = row.length === 1 ? row[0] : row[j]; return v === undefined ? E.NA : v; };
+    return t.map((row, i) => row.map((v, j) => { const b = bool(v); if (b instanceof Err) return b; const k = b ? 1 : 2; const br = args[k]; if (!br || br.t === 'missing') return b ? (args[1] ? 0 : true) : false; return pick(branch(k), i, j); }));
+  }
   const b = bool(t); if (b instanceof Err) throw b;
   if (b) return args.length > 1 ? (args[1].t === 'missing' ? 0 : calc.eval(args[1], ctx)) : true;
   return args.length > 2 ? (args[2].t === 'missing' ? 0 : calc.eval(args[2], ctx)) : false;

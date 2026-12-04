@@ -530,6 +530,16 @@ export class Shell {
     rail.appendChild(h('div.rail-sp'));
     rail.appendChild(h('button.rail-b', { onclick: () => import('../ai/ai.js').then(m => m.openAi(this, null)) }, ic('sparkles', 22), h('span', 'A.I')));
     rail.appendChild(h('button.rail-b', { onclick: () => optionsDialog(null, this) }, ic('settings', 22), h('span', 'Tùy chọn')));
+    // v0.1.9 (Office Apps Creat & Update): menu ứng dụng ẩn dưới nút ☰ góc trên bên trái, bấm mới mở rộng
+    v.classList.add('rail-drawer');
+    const scrim = h('div.rail-scrim');
+    const menuBtn = h('button.start-menu-btn', { title: 'Menu ứng dụng', 'aria-label': 'Menu ứng dụng', 'aria-expanded': 'false' }, ic('menu', 22));
+    const setOpen = open => { v.classList.toggle('rail-open', !!open); menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); };
+    menuBtn.addEventListener('click', e => { e.stopPropagation(); setOpen(!v.classList.contains('rail-open')); });
+    scrim.addEventListener('click', () => setOpen(false));
+    rail.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('.rail-b')) setOpen(false); });
+    v.addEventListener('keydown', e => { if (keyName(e) === 'Escape' && v.classList.contains('rail-open')) { setOpen(false); menuBtn.focus(); } });
+    v._railSetOpen = setOpen;
     const render = async () => {
       content.innerHTML = '';
       v.style.setProperty('--accent', sel.k ? KINDS[sel.k].color : '#0f6cbd');
@@ -579,7 +589,7 @@ export class Shell {
       content.appendChild(rb);
     };
     const closeAll = () => { $$('.dlg-back').forEach(d => d.parentNode && d.parentNode.removeChild(d)); };
-    v.appendChild(rail); v.appendChild(content);
+    v.appendChild(rail); v.appendChild(scrim); v.appendChild(content); v.appendChild(menuBtn);
     render();
     return v;
   }

@@ -33,39 +33,227 @@ namespace OfficeOpenSource
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
         public static void OpenAsync(string file, string cmd) { PendingUiCmd = string.IsNullOrEmpty(cmd) ? null : cmd; OpenAsync(file); }
-        public static void OpenAsync(string file) { if (!Lok.Init()) { MessageBox.Show("Engine Native (LibreOffice) chưa sẵn sàng:\n" + Lok.Error, "Yomi-Office Open Source"); return; } Lok.InLoop(() => Open(file)); }
-        /// <summary>Office-style splash shown while LibreOffice loads the file (large workbooks can take a while).</summary>
-        static Form Splash(string file)
+        public static void OpenAsync(string file)
         {
+            if (Lok.Unipoll)
+            {
+                if (!Lok.Init()) { MessageBox.Show("Engine Native (LibreOffice) chưa sẵn sàng:\n" + Lok.Error, "Yomi-Office Open Source"); return; }
+                Lok.InLoop(() => Open(file));
+                return;
+            }
+            Open(file);
+        }
+        static int LoadTimeoutSeconds()
+        {
+            int sec;
+            if (int.TryParse(Environment.GetEnvironmentVariable("OOS_LOK_LOAD_TIMEOUT"), out sec) && sec >= 5) return sec;
+            return 90;
+        }
+        /// <summary>Office-style non-blocking splash shown while LibreOffice initializes and loads the file on a background thread.</summary>
+        public static NativeDocForm Open(string file)
+        {
+            bool wantWeb;
+            return Open(file, out wantWeb);
+        }
+        public static NativeDocForm Open(string file, out bool wantWeb)
+        {
+            wantWeb = false;
+            if (Lok.Unipoll)
+            {
+                Form sp = null;
+                try
+                {
+                    string ext0 = Path.GetExtension(file).ToLowerInvariant();
+                    int t0 = ext0.StartsWith(".x") || ext0 == ".ods" || ext0 == ".csv" ? LokDoc.SPREADSHEET : ext0.StartsWith(".p") || ext0 == ".odp" ? LokDoc.PRESENTATION : LokDoc.TEXT;
+                    sp = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.CenterScreen, Size = new Size(460, 230), ShowInTaskbar = true, BackColor = Ui.AccentFor(t0), Text = "Đang mở " + Path.GetFileName(file) };
+                    sp.Show(); sp.Refresh(); Application.DoEvents();
+                }
+                catch { }
+                LokDoc d0 = null;
+                try { d0 = Lok.Load(file, Lok.MacrosAllowed); } finally { if (sp != null) { sp.Close(); sp.Dispose(); } }
+                if (d0 == null)
+                {
+                    wantWeb = true;
+                    Lok.Trace("native open failed, fallback to web: " + file + " " + Lok.Error);
+                    App.AddPending(file, true); App.ActivateExistingWindow();
+                    return null;
+                }
+                NativeDocForm f0 = new NativeDocForm(d0, file);
+                if (Lok.LastReadOnly) f0.readOnlyCopy = true;
+                f0.UpdateTitle(); f0.Show(); f0.Activate();
+                NativeUpdate.AutoCheck(f0);
+                return f0;
+            }
+
             string ext = Path.GetExtension(file).ToLowerInvariant();
             int t = ext.StartsWith(".x") || ext == ".ods" || ext == ".csv" ? LokDoc.SPREADSHEET : ext.StartsWith(".p") || ext == ".odp" ? LokDoc.PRESENTATION : LokDoc.TEXT;
             Color ac = Ui.AccentFor(t);
-            Form f = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.CenterScreen, Size = new Size(460, 230), ShowInTaskbar = true, BackColor = Color.White, Text = "Đang mở " + Path.GetFileName(file), TopMost = false };
-            f.Paint += (s, e) =>
+            long fbytes = 0; try { fbytes = new FileInfo(file).Length; } catch { }
+            string sizeLabel = fbytes >= 1048576 ? string.Format(" ({0:0.0} MB)", fbytes / 1048576.0) : "";
+            int timeoutSec = LoadTimeoutSeconds();
+
+            object gate = new object();
+            bool aborted = false, finished = false, cancelledByUser = false, timedOut = false, useWeb = false;
+            int phase = Lok.Office != IntPtr.Zero ? 1 : 0; // 0=init, 1=load
+            LokDoc loadedDoc = null;
+            DateTime startedAt = DateTime.UtcNow;
+            int animStep = 0;
+
+            using (Form splash = new Form
             {
-                Graphics g = e.Graphics; g.Clear(ac);
-                Icons.Draw(g, t == LokDoc.SPREADSHEET ? "excel" : t == LokDoc.PRESENTATION ? "powerpoint" : "word", new Rectangle(28, 28, 32, 32), true);
-                Ui.Str(g, t == LokDoc.SPREADSHEET ? "Excel" : t == LokDoc.PRESENTATION ? "PowerPoint" : "Word", Ui.F(20f), Color.White, new Rectangle(70, 24, 360, 40), TextFormatFlags.VerticalCenter);
-                Ui.Str(g, "Yomi-Office Open Source", Ui.F(9f), Color.FromArgb(230, 255, 255, 255), new Rectangle(72, 62, 360, 20), TextFormatFlags.Left);
-                Ui.Str(g, "Đang mở…", Ui.F(10f), Color.White, new Rectangle(28, 140, 400, 22), TextFormatFlags.Left);
-                Ui.Str(g, Path.GetFileName(file), Ui.F(9f), Color.FromArgb(230, 255, 255, 255), new Rectangle(28, 164, 400, 20), TextFormatFlags.Left | TextFormatFlags.PathEllipsis);
-                using (SolidBrush b = new SolidBrush(Color.FromArgb(120, 255, 255, 255))) for (int i = 0; i < 5; i++) g.FillEllipse(b, 28 + i * 14, 196, 6, 6);
-            };
-            f.Show(); f.Refresh(); Application.DoEvents();
-            return f;
-        }
-        public static NativeDocForm Open(string file)
-        {
-            Form splash = null; try { splash = Splash(file); } catch { }
-            LokDoc d;
-            try { d = Lok.Load(file, Lok.MacrosAllowed); } finally { if (splash != null) { splash.Close(); splash.Dispose(); } }
-            if (d == null)
+                FormBorderStyle = FormBorderStyle.None,
+                StartPosition = FormStartPosition.CenterScreen,
+                Size = new Size(480, 260),
+                ShowInTaskbar = true,
+                BackColor = ac,
+                Text = "Đang mở " + Path.GetFileName(file),
+                TopMost = false
+            })
             {
-                Lok.Trace("native open failed, fallback to web: " + file + " " + Lok.Error);
-                App.AddPending(file, true); App.ActivateExistingWindow();
+                Button bWeb = new Button
+                {
+                    Text = "Mở bằng Web",
+                    Size = new Size(124, 30),
+                    Location = new Point(244, 210),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(40, 255, 255, 255),
+                    ForeColor = Color.White,
+                    Font = Ui.F(9f, FontStyle.Bold),
+                    Cursor = Cursors.Hand
+                };
+                bWeb.FlatAppearance.BorderColor = Color.FromArgb(180, 255, 255, 255);
+                bWeb.FlatAppearance.BorderSize = 1;
+
+                Button bCancel = new Button
+                {
+                    Text = "Hủy",
+                    Size = new Size(76, 30),
+                    Location = new Point(376, 210),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(25, 0, 0, 0),
+                    ForeColor = Color.White,
+                    Font = Ui.F(9f),
+                    Cursor = Cursors.Hand
+                };
+                bCancel.FlatAppearance.BorderColor = Color.FromArgb(140, 255, 255, 255);
+                bCancel.FlatAppearance.BorderSize = 1;
+
+                splash.Controls.Add(bWeb);
+                splash.Controls.Add(bCancel);
+
+                bWeb.Click += (s, e) =>
+                {
+                    lock (gate) { if (finished) return; aborted = true; useWeb = true; }
+                    Lok.Trace("native open cancelled by user -> fallback to web: " + file);
+                    splash.DialogResult = DialogResult.Cancel;
+                    splash.Close();
+                };
+                bCancel.Click += (s, e) =>
+                {
+                    lock (gate) { if (finished) return; aborted = true; cancelledByUser = true; }
+                    Lok.Trace("native open cancelled by user: " + file);
+                    splash.DialogResult = DialogResult.Cancel;
+                    splash.Close();
+                };
+                splash.FormClosing += (s, e) =>
+                {
+                    lock (gate) { if (!finished && !aborted) { aborted = true; cancelledByUser = true; } }
+                };
+
+                splash.Paint += (s, e) =>
+                {
+                    Graphics g = e.Graphics; g.Clear(ac);
+                    Icons.Draw(g, t == LokDoc.SPREADSHEET ? "excel" : t == LokDoc.PRESENTATION ? "powerpoint" : "word", new Rectangle(28, 28, 32, 32), true);
+                    Ui.Str(g, t == LokDoc.SPREADSHEET ? "Excel" : t == LokDoc.PRESENTATION ? "PowerPoint" : "Word", Ui.F(20f), Color.White, new Rectangle(70, 24, 380, 40), TextFormatFlags.VerticalCenter);
+                    Ui.Str(g, "Yomi-Office Open Source", Ui.F(9f), Color.FromArgb(230, 255, 255, 255), new Rectangle(72, 62, 380, 20), TextFormatFlags.Left);
+                    int sec = Math.Max(0, (int)(DateTime.UtcNow - startedAt).TotalSeconds);
+                    string msg = (phase == 0 ? "Đang khởi tạo engine…" : "Đang mở" + sizeLabel + "…") + (sec >= 1 ? " (" + sec + "s)" : "");
+                    Ui.Str(g, msg, Ui.F(10f), Color.White, new Rectangle(28, 128, 424, 24), TextFormatFlags.Left);
+                    Ui.Str(g, Path.GetFileName(file), Ui.F(9f), Color.FromArgb(230, 255, 255, 255), new Rectangle(28, 154, 424, 20), TextFormatFlags.Left | TextFormatFlags.PathEllipsis);
+                    for (int i = 0; i < 5; i++)
+                    {
+                        bool hot = i == (animStep % 5);
+                        using (SolidBrush b = new SolidBrush(Color.FromArgb(hot ? 245 : 100, 255, 255, 255)))
+                            g.FillEllipse(b, 28 + i * 14, 220, hot ? 7 : 6, hot ? 7 : 6);
+                    }
+                };
+
+                Timer uiTimer = new Timer { Interval = 250 };
+                uiTimer.Tick += (s, e) =>
+                {
+                    animStep++;
+                    double elapsed = (DateTime.UtcNow - startedAt).TotalSeconds;
+                    if (elapsed >= timeoutSec)
+                    {
+                        bool shouldClose = false;
+                        lock (gate) { if (!finished && !aborted) { aborted = true; timedOut = true; useWeb = true; shouldClose = true; } }
+                        if (shouldClose)
+                        {
+                            uiTimer.Stop();
+                            Lok.Trace("native open timeout (" + timeoutSec + "s), fallback to web: " + file);
+                            splash.DialogResult = DialogResult.Abort;
+                            splash.Close();
+                            return;
+                        }
+                    }
+                    splash.Invalidate();
+                };
+
+                splash.Shown += (s, e) =>
+                {
+                    uiTimer.Start();
+                    System.Threading.Thread worker = new System.Threading.Thread(() =>
+                    {
+                        LokDoc d = null;
+                        try
+                        {
+                            if (Lok.Init())
+                            {
+                                phase = 1;
+                                d = Lok.Load(file, Lok.MacrosAllowed);
+                            }
+                        }
+                        catch (Exception ex) { Lok.Trace("open worker exception: " + ex); }
+                        bool closeUi = false;
+                        lock (gate)
+                        {
+                            if (aborted)
+                            {
+                                if (d != null) try { d.Destroy(); } catch { }
+                                return;
+                            }
+                            loadedDoc = d;
+                            finished = true;
+                            closeUi = true;
+                        }
+                        if (closeUi)
+                        {
+                            try { if (!splash.IsDisposed && splash.IsHandleCreated) splash.BeginInvoke((Action)(() => { splash.DialogResult = DialogResult.OK; splash.Close(); })); }
+                            catch { }
+                        }
+                    }) { IsBackground = true, Name = "LOK Open" };
+                    worker.SetApartmentState(System.Threading.ApartmentState.STA);
+                    worker.Start();
+                };
+
+                splash.ShowDialog();
+                uiTimer.Stop();
+                uiTimer.Dispose();
+            }
+
+            if (aborted || loadedDoc == null)
+            {
+                wantWeb = useWeb || (!cancelledByUser && !timedOut) || timedOut;
+                if (wantWeb)
+                {
+                    Lok.Trace("native open fallback to web: " + file + " err=" + (Lok.Error ?? (timedOut ? "timeout" : "user")));
+                    App.AddPending(file, true);
+                    App.ActivateExistingWindow();
+                }
                 return null;
             }
-            NativeDocForm f = new NativeDocForm(d, file);
+
+            NativeDocForm f = new NativeDocForm(loadedDoc, file);
             if (Lok.LastReadOnly) f.readOnlyCopy = true;
             f.UpdateTitle();
             f.Show(); f.Activate();

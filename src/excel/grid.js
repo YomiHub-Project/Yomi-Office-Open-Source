@@ -129,7 +129,14 @@ export class Grid {
     else { const sp = s.spill.get(key(r, c)); v = sp ? sp.v : null; st = s.rowS[r] || s.colS[c] || null; }
     if (s.showFormulas && cell && cell.f) return { text: '=' + cell.f, color: null, align: 'left', st, v };
     if (v == null || v === '') return { text: '', st, v };
-    const f = format(v, st && st.nf);
+    // v0.1.9: kiểu dữ liệu tự tạo (ENTITY / .SetFields) → văn bản hiển thị (+ biểu tượng); số có FORMATNUMBER → định dạng ưu tiên khi ô để General
+    if (v && v._entity) {
+      if (v.basic !== undefined && typeof v.basic === 'number') { const fe = format(v.basic, (st && st.nf && st.nf !== 'General') ? st.nf : (v.fmt || (st && st.nf))); return { text: (v.icon ? v.icon + ' ' : '') + fe.t, color: fe.c || (st && st.color) || null, align: st && st.ha && st.ha !== 'general' ? st.ha : 'right', st, v }; }
+      return { text: (v.icon ? v.icon + ' ' : '\u25A3 ') + v.text, color: (st && st.color) || null, align: st && st.ha && st.ha !== 'general' ? st.ha : 'left', st, v };
+    }
+    let nf = st && st.nf;
+    if (typeof v === 'number' && (!nf || nf === 'General') && s.prefFmt && cell && cell.f && /FORMATNUMBER|SETNUMBERFORMAT/i.test(cell.f)) { const pf = s.prefFmt[key(r, c)]; if (pf) nf = pf; }
+    const f = format(v, nf);
     const cf = this.doc.cfStyle ? this.doc.cfStyle(s, r, c, v) : null;
     let align = st && st.ha && st.ha !== 'general' ? st.ha : (typeof v === 'number' ? 'right' : (typeof v === 'boolean' || v instanceof Err) ? 'center' : 'left');
     return { text: f.t, color: (cf && cf.color) || f.c || (st && st.color) || null, align, st, v, cf };

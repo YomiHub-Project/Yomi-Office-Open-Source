@@ -1,0 +1,25 @@
+/* Yomi-Office Open Source v0.1.9 — menu ứng dụng ẩn dưới nút ☰ (góc trên bên trái), bấm mới mở rộng */
+.start.rail-drawer .start-rail {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 30;
+  -webkit-transform: translateX(-105%); transform: translateX(-105%);
+  -webkit-transition: -webkit-transform .22s ease, box-shadow .22s ease; transition: transform .22s ease, box-shadow .22s ease;
+  background: rgba(255, 255, 255, .97); box-shadow: none; visibility: hidden;
+}
+.start.rail-drawer.rail-open .start-rail {
+  -webkit-transform: none; transform: none; visibility: visible; box-shadow: 4px 0 24px rgba(0, 0, 0, .18);
+  padding-top: calc(60px + var(--safe-top, 0px) + var(--extra-safe-top, 0px));
+}
+.start.rail-drawer .rail-scrim { display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 29; background: rgba(0, 0, 0, .28); }
+.start.rail-drawer.rail-open .rail-scrim { display: block; }
+.start-menu-btn {
+  position: absolute; z-index: 31; left: calc(10px + var(--safe-left, 0px)); top: calc(12px + var(--safe-top, 0px) + var(--extra-safe-top, 0px));
+  width: 42px; height: 42px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .85); color: #323130;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .12); cursor: pointer;
+  display: -webkit-box; display: flex; -webkit-box-align: center; align-items: center; -webkit-box-pack: center; justify-content: center;
+}
+.start-menu-btn:hover { background: #fff; }
+.start-menu-btn:focus { outline: 2px solid var(--accent, #0f6cbd); outline-offset: 1px; }
+.start.rail-drawer .start-main { padding-left: calc(68px + var(--safe-left, 0px)); }
+body.dark .start.rail-drawer .start-rail { background: rgba(32, 32, 32, .97); }
+body.dark .start-menu-btn { background: rgba(45, 45, 45, .9); color: #f3f3f3; }
+@media (max-width: 600px) { .start.rail-drawer .start-main { padding-left: calc(60px + var(--safe-left, 0px)); padding-right: 14px; } }

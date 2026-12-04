@@ -95,6 +95,7 @@ public class NativeDocActivity extends Activity {
         if (lokThread == null) { lokThread = new HandlerThread("lok"); lokThread.start(); lok = new Handler(lokThread.getLooper()); }
     }
 
+    private volatile boolean loadDone = false;   // v0.1.9
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         // viewer mode: never pop up the soft keyboard (the Android core is read-only; editing uses "Chỉnh sửa")
@@ -106,6 +107,17 @@ public class NativeDocActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 21) try { setTaskDescription(new android.app.ActivityManager.TaskDescription(displayName)); } catch (Exception ignored) {}
         buildUi();
         status.setText("Đang mở " + displayName + " bằng engine Native (LibreOffice)…");
+        // v0.1.9 (BACKLOG B): bảng tính rất lớn mở bằng LibreOffice có thể > 30 giây — đếm giây và cho phép chuyển sang giao diện Web
+        final long openT0 = System.currentTimeMillis();
+        ui.postDelayed(new Runnable() { @Override public void run() {
+            if (loadDone || isFinishing()) return;
+            final long sec = (System.currentTimeMillis() - openT0) / 1000;
+            if (sec >= 8) {
+                status.setText("Đang mở " + displayName + " bằng engine Native… " + sec + " giây — chạm vào đây để mở nhanh bằng giao diện Web");
+                if (!status.hasOnClickListeners()) status.setOnClickListener(v -> { if (!loadDone) { loadDone = true; openInWeb(); finish(); } });
+            } else status.setText("Đang mở " + displayName + " bằng engine Native (LibreOffice)… " + sec + " giây");
+            ui.postDelayed(this, 1000);
+        } }, 1000);
         ensureThread();
         final Activity act = this;
         lok.post(() -> {
@@ -126,7 +138,7 @@ public class NativeDocActivity extends Activity {
 
                 doc.setMessageCallback((type, payload) -> ui.post(() -> onLok(type, payload)));
                 final long w = doc.getDocumentWidth(), h = doc.getDocumentHeight();
-                ui.post(() -> { view.setDocSize(w, h); onLoaded(); });
+                ui.post(() -> { loadDone = true; status.setOnClickListener(null); status.setClickable(false); view.setDocSize(w, h); onLoaded(); });
             } catch (Throwable t) {
                 Log.e(TAG, "load", t);
                 ui.post(() -> fail("Engine Native lỗi: " + t));
@@ -163,6 +175,7 @@ public class NativeDocActivity extends Activity {
     }
 
     void fail(String msg) {
+        loadDone = true;   // v0.1.9: dừng bộ đếm giây khi lỗi
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
         status.setText(msg);
     }
