@@ -2,7 +2,7 @@
 import ICONS from './icons.gen.js';
 import { nativeSvg } from './nicons.js';
 
-export const VERSION = '0.1.9';
+export const VERSION = '0.2.0';
 export const APP_NAME = 'Yomi-Office Open Source';
 
 export function $(sel, root) { return (root || document).querySelector(sel); }

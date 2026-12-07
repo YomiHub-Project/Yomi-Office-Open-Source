@@ -17,7 +17,7 @@ export function sheetState(s) {
   return { cells, props: sheetProps(s) };
 }
 export function applySheetState(s, st) { s.cells = new Map(st.cells.map(([k, x]) => [k, Object.assign({}, x)])); applySheetProps(s, st.props); }
-const PROPS = ['colW', 'rowH', 'hiddenR', 'hiddenC', 'colS', 'rowS', 'merges', 'freeze', 'cf', 'dv', 'filter', 'tables', 'objects', 'outlineR', 'outlineC', 'protected', 'tabColor', 'name', 'showGrid', 'showHead', 'pageSetup', 'ink'];
+const PROPS = ['colW', 'rowH', 'hiddenR', 'hiddenC', 'colS', 'rowS', 'merges', 'freeze', 'cf', 'dv', 'filter', 'tables', 'objects', 'outlineR', 'outlineC', 'olColR', 'olColC', 'olBelow', 'olRight', 'protected', 'tabColor', 'name', 'showGrid', 'showHead', 'pageSetup', 'ink'];
 export function sheetProps(s) { const o = {}; PROPS.forEach(p => { o[p] = deepClone(s[p]); }); return o; }
 export function applySheetProps(s, o) {
   PROPS.forEach(p => { if (o[p] !== undefined) s[p] = deepClone(o[p]); });

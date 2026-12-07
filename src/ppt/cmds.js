@@ -7,6 +7,8 @@ import { SW, SH } from './ppt.js';
 import { shapeSvg } from '../core/shapes.js';
 import { renderChart, chartData } from '../excel/charts.js';
 import { THEMES, LAYOUTS, blankSlide, layoutObjects } from './templates.js';
+import * as AN from './anim.js'; // v0.2.0 hoạt hình 4 nhóm
+import { applyMasterToSlide } from './master.js'; // v0.2.0 Trang chiếu Cái
 
 // ---------------------------------------------------------------- rendering a slide to a container
 export function renderSlideInto(doc, s, container, scale, interactive) {
@@ -32,16 +34,17 @@ function renderObj(doc, s, o, scale, interactive) {
   el.style.left = o.x * scale + 'px'; el.style.top = o.y * scale + 'px'; el.style.width = o.w * scale + 'px'; el.style.height = o.h * scale + 'px';
   if (o.rot) el.style.webkitTransform = el.style.transform = 'rotate(' + o.rot + 'deg)';
   if (o.opacity != null) el.style.opacity = o.opacity;
+  if (o.fromMaster && interactive) { el.style.pointerEvents = 'none'; el.classList.add('pp-master-obj'); } // v0.2.0: đối tượng của Trang chiếu Cái không chọn nhầm
   const body = h('div.pp-obj-body'); el.appendChild(body);
   if (o.type === 'text') {
     const t = h('div.pp-tf', { style: textStyle(doc, o, scale) });
-    t.innerHTML = o.html || '';
+    t.innerHTML = o.field === 'slidenum' ? String(doc.slides.indexOf(s) + 1) : (o.html || ''); // v0.2.0 số trang (Trang chiếu Cái)
     if (interactive) { t.contentEditable = 'false'; }
     if (!o.html && o.ph) { t.classList.add('ph'); t.innerHTML = o.ph === 'title' ? 'Bấm để thêm tiêu đề' : o.ph === 'subtitle' ? 'Bấm để thêm phụ đề' : 'Bấm để thêm văn bản'; }
     body.appendChild(t);
   } else if (o.type === 'shape') {
     body.innerHTML = shapeSvg(o.shape, o.w * scale, o.h * scale, o.fill || doc.theme.colors[0], o.stroke || 'none', (o.strokeW || 0) * scale);
-    if (o.text) { const t = h('div.pp-shape-text', { style: { fontSize: (o.fontSize || 18) * scale + 'px', color: o.color || '#fff', fontWeight: o.b ? 'bold' : '' } }); t.innerHTML = o.text; body.appendChild(t); }
+    if (o.text) { const t = h('div.pp-shape-text', { style: { fontSize: (o.fontSize || 18) * scale + 'px', color: o.color || '#fff', fontWeight: o.b ? 'bold' : '', textAlign: o.align || '' } }); /* v0.2.0 căn lề chữ trong hình */ t.innerHTML = o.text; body.appendChild(t); }
   } else if (o.type === 'image') { const img = h('img', { src: o.src, alt: o.alt || '', draggable: false }); img.style.width = '100%'; img.style.height = '100%'; img.style.objectFit = o.fit || 'contain'; if (o.filter) img.style.filter = o.filter; body.appendChild(img); if (o.border) body.style.border = o.border; }
   else if (o.type === 'chart') { renderChart(body, o.data || sampleChart(), { kind: o.kind || 'column', title: o.title, w: o.w * scale, h: o.h * scale, colors: doc.theme.colors, legend: o.legend }); }
   else if (o.type === 'table') body.appendChild(renderTable(o, scale));
@@ -206,7 +209,27 @@ export function objMenu(doc, o) {
 }
 export function order(doc, o, dir) { doc.change('Thứ tự', () => { const arr = doc.slide.objects; const i = arr.indexOf(o); arr.splice(i, 1); if (dir > 0) arr.push(o); else arr.unshift(o); }); }
 export function removeObj(doc, o) { doc.change('Xóa đối tượng', () => { doc.slide.objects = doc.slide.objects.filter(x => x !== o); doc.selectedObj = null; }); }
-export function pasteObj(doc) { if (!doc.clip) return; const n = deepClone(doc.clip); n.id = uid('o'); n.x = (n.x || 100) + 20; n.y = (n.y || 100) + 20; doc.change('Dán', () => { doc.slide.objects.push(n); doc.selectedObj = n; }); }
+// v0.2.0 Dán đặc biệt: mode 'dest' (lấy phông/màu chủ đề của bản trình bày đích), 'picture' (chụp đối tượng thành ảnh), 'text' (chỉ văn bản)
+export async function pasteObj(doc, mode) {
+  if (!doc.clip) return; let n = deepClone(doc.clip); n.id = uid('o'); n.x = (n.x || 100) + 20; n.y = (n.y || 100) + 20;
+  if (mode === 'dest') { delete n.font; if (n.type === 'text') delete n.color; if (n.type === 'shape') n.fill = doc.theme.colors[0]; }
+  else if (mode === 'text') { const t = String(n.html || n.text || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p)>/gi, '\n').replace(/<[^>]+>/g, '').trim(); if (!t) return toast('Đối tượng không có văn bản', 'err'); n = { id: n.id, type: 'text', x: n.x, y: n.y, w: n.w, h: n.h, html: esc(t).replace(/\n/g, '<br>'), fontSize: n.fontSize || 18 }; }
+  else if (mode === 'picture') { const png = await objectToPng(doc, n); if (!png) return toast('Không chụp được đối tượng thành ảnh', 'err'); n = { id: n.id, type: 'image', x: n.x, y: n.y, w: n.w, h: n.h, src: png, alt: 'Ảnh dán' }; }
+  doc.change('Dán', () => { doc.slide.objects.push(n); doc.selectedObj = n; });
+}
+// Dán từ bộ nhớ tạm hệ thống: chữ → hộp văn bản; ảnh (nếu trình duyệt cho đọc) → ảnh
+export async function pasteSystem(doc) {
+  try { if (navigator.clipboard && navigator.clipboard.read) { const items = await navigator.clipboard.read(); for (const it of items) { const ty = it.types.find(t => /^image\//.test(t)); if (ty) { const b = await it.getType(ty); const url = await readFileAsDataUrl(b); return addObj(doc, { type: 'image', x: 200, y: 140, w: 480, h: 320, src: url, alt: '' }); } } } } catch (e) {}
+  const t = await Host.clipText(); if (!t) return toast('Bộ nhớ tạm trống', 'err');
+  addObj(doc, { type: 'text', x: 120, y: 160, w: 1040, h: 200, html: esc(t).replace(/\n/g, '<br>'), fontSize: 20 });
+}
+function objectToPng(doc, o) {
+  const div = document.createElement('div'); div.style.cssText = 'position:fixed;left:-9999px;top:0;width:' + o.w + 'px;height:' + o.h + 'px';
+  const tmp = { id: 'tmp', objects: [Object.assign({}, o, { x: 0, y: 0 })], bg: null }; document.body.appendChild(div); renderSlideInto(doc, tmp, div, 1, false);
+  const xml = '<svg xmlns="http://www.w3.org/2000/svg" width="' + o.w + '" height="' + o.h + '"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:' + o.w + 'px;height:' + o.h + 'px;position:relative;font-family:' + doc.theme.font + ',Arial">' + new XMLSerializer().serializeToString(div.firstChild || div).replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '') + '</div></foreignObject></svg>';
+  document.body.removeChild(div);
+  return new Promise(res => { const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = o.w * 2; c.height = o.h * 2; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); try { res(c.toDataURL('image/png')); } catch (e) { res(null); } }; img.onerror = () => res(o.type === 'image' ? o.src : null); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml); });
+}
 export function align(doc, how) {
   const o = doc.selectedObj; if (!o) return;
   doc.change('Căn chỉnh', () => { if (how === 'left') o.x = 40; else if (how === 'hcenter') o.x = (SW - o.w) / 2; else if (how === 'right') o.x = SW - o.w - 40; else if (how === 'top') o.y = 40; else if (how === 'vcenter') o.y = (SH - o.h) / 2; else if (how === 'bottom') o.y = SH - o.h - 40; });
@@ -227,7 +250,7 @@ export function setAlign(doc, a) { const o = doc.selectedObj; if (!o) return; do
 
 // ---------------------------------------------------------------- slides
 export function newSlide(doc, layout) {
-  doc.change('Slide mới', () => { const s = blankSlide(layout || 'content', doc.theme); doc.slides.splice(doc.cur + 1, 0, s); doc.cur++; });
+  doc.change('Slide mới', () => { const s = blankSlide(layout || 'content', doc.theme); if (doc.master) applyMasterToSlide(doc, s); doc.slides.splice(doc.cur + 1, 0, s); doc.cur++; }); // v0.2.0 trang mới theo Trang chiếu Cái
   doc.goto(doc.cur);
 }
 export function duplicateSlide(doc) { doc.change('Nhân bản slide', () => { (doc.sel.length ? doc.sel : [doc.cur]).sort((a, b) => b - a).forEach(i => { const n = deepClone(doc.slides[i]); n.objects.forEach(o => o.id = uid('o')); doc.slides.splice(i + 1, 0, n); }); doc.cur++; }); }
@@ -259,9 +282,14 @@ export function bgDialog(doc) {
 export const TRANSITIONS = [['none', 'Không', 'ban'], ['fade', 'Mờ dần', 'contrast'], ['push', 'Đẩy', 'arrow-right'], ['wipe', 'Lau', 'eraser'], ['split', 'Tách', 'split'], ['cut', 'Cắt', 'scissors'], ['zoom', 'Phóng', 'zoom-in'], ['morph', 'Biến hình', 'shapes'], ['fall', 'Rơi', 'arrow-down'], ['flip', 'Lật', 'flip-horizontal']];
 export function transitionMenu(doc) { return TRANSITIONS.map(t => ({ label: t[1], icon: t[2], checked: (doc.slide.transition || 'none') === t[0] || undefined, run: () => setTransition(doc, t[0]) })); }
 export function setTransition(doc, t, all) { doc.change('Chuyển tiếp', () => { if (all) doc.slides.forEach(s => s.transition = t === 'none' ? null : t); else doc.slide.transition = t === 'none' ? null : t; }); toast('Chuyển tiếp: ' + (TRANSITIONS.find(x => x[0] === t) || ['', t])[1]); }
-export const ANIMS = [['none', 'Không'], ['fadeIn', 'Xuất hiện mờ'], ['flyLeft', 'Bay vào từ trái'], ['flyBottom', 'Bay vào từ dưới'], ['zoomIn', 'Phóng to'], ['bounce', 'Nảy'], ['spin', 'Xoay']];
-export function setAnimation(doc, anim) { const o = doc.selectedObj; if (!o) return toast('Chọn một đối tượng để thêm hoạt ảnh', 'err'); doc.change('Hoạt ảnh', () => o.anim = anim === 'none' ? null : anim); toast('Hoạt ảnh: ' + (ANIMS.find(a => a[0] === anim) || ['', anim])[1]); }
-export function animationMenu(doc) { return ANIMS.map(a => ({ label: a[1], checked: doc.selectedObj && (doc.selectedObj.anim || 'none') === a[0] || undefined, run: () => setAnimation(doc, a[0]) })); }
+export const ANIMS = [['none', 'Không']].concat(AN.EFFECTS.entr);
+// v0.2.0: cls = 'entr' | 'emph' | 'exit' | 'path'
+export function setAnimation(doc, anim, cls) { cls = cls || 'entr'; const o = doc.selectedObj; if (!o) return toast('Chọn một đối tượng để thêm hoạt ảnh', 'err'); doc.change('Hoạt ảnh', () => AN.setEffect(doc.slide, o, cls, anim === 'none' ? null : anim)); toast(AN.CLASS_NAME[cls] + ': ' + (anim === 'none' ? 'Không' : AN.labelOf(cls, anim))); }
+export function animationMenu(doc, cls) {
+  const one = c => [{ label: 'Không', checked: doc.selectedObj && !doc.selectedObj[AN.fieldOf(c)] || undefined, run: () => setAnimation(doc, 'none', c) }].concat(AN.EFFECTS[c].filter(e => e[0] !== 'pathCustom').map(e => ({ label: e[1], checked: doc.selectedObj && doc.selectedObj[AN.fieldOf(c)] === e[0] || undefined, run: () => setAnimation(doc, e[0], c) })));
+  if (cls) return one(cls);
+  return ['entr', 'emph', 'exit', 'path'].map(c => ({ label: AN.CLASS_NAME[c], sub: one(c) }));
+}
 
 // ---------------------------------------------------------------- slideshow
 export function startShow(doc, from) {
@@ -284,13 +312,17 @@ export function startShow(doc, from) {
     slideEl.style.webkitTransform = slideEl.style.transform = 'scale(' + sc + ')';
     slideEl.style.left = (window.innerWidth - SW * sc) / 2 + 'px'; slideEl.style.top = (window.innerHeight - SH * sc) / 2 + 'px';
     renderSlideInto(doc, s, slideEl, 1, false);
-    if (s.transition) { slideEl.classList.remove('tr-anim'); void slideEl.offsetWidth; slideEl.className = 'pp-show-slide tr-anim tr-' + s.transition; }
+    if (s.transition) { slideEl.classList.remove('tr-anim'); void slideEl.offsetWidth; slideEl.className = 'pp-show-slide tr-anim tr-' + s.transition + (s.trOpt ? ' tr-opt-' + s.trOpt : ''); slideEl.style.webkitAnimationDuration = slideEl.style.animationDuration = s.trDur ? s.trDur + 's' : ''; } // v0.2.0: hướng + thời lượng chuyển trang
     // animations: hide animated objects then reveal on click
-    doc._show.anims = []; Array.prototype.forEach.call(slideEl.querySelectorAll('.pp-obj'), (el, i) => { const o = s.objects[i]; if (o && o.anim) { el.style.opacity = '0'; doc._show.anims.push({ el, anim: o.anim }); } });
+    // v0.2.0: chuỗi hoạt hình 4 nhóm (xuất hiện/nhấn mạnh/thoát/đường chuyển động), gộp 'Cùng lúc'/'Sau mục trước' vào cùng bước bấm
+    const els = slideEl.querySelectorAll('.pp-obj'); const elOf = o => els[s.objects.indexOf(o)];
+    const seq = doc._showOpts && doc._showOpts.noanim ? [] : AN.sequence(s); AN.prepareSlide(seq, elOf);
+    doc._show.steps = AN.clickSteps(seq); doc._show.elOf = elOf;
+    if (doc._show.steps.length && doc._show.steps[0][0] && doc._show.steps[0][0].start !== 'click') AN.playStep(doc._show.steps.shift(), elOf, SW, SH); // bước đầu 'Cùng lúc/Sau' chạy ngay khi vào trang
     $('.pp-show-no', toolbar).textContent = (doc._show.idx + 1) + ' / ' + doc.slides.length;
     if (s.narration || s.timing) import('./record.js').then(R => R.onShowSlide(doc, s, () => nav(1)));
   };
-  const nav = d => { if (d > 0 && doc._show.anims && doc._show.anims.length) { const a = doc._show.anims.shift(); a.el.style.opacity = ''; a.el.classList.add('anim-' + a.anim); return; } const ni = doc._show.idx + d; if (ni < 0) return; if (ni >= doc.slides.length) { endShow(doc); return; } doc._show.idx = ni; render(); };
+  const nav = d => { if (d > 0 && doc._show.steps && doc._show.steps.length) { AN.playStep(doc._show.steps.shift(), doc._show.elOf, SW, SH); return; } const ni = doc._show.idx + d; if (ni < 0) return; if (ni >= doc.slides.length) { endShow(doc); return; } doc._show.idx = ni; render(); };
   let pen = null;
   const togglePen = () => { if (pen) { pen.remove(); pen = null; return; } pen = h('canvas.pp-pen', { width: window.innerWidth, height: window.innerHeight }); show.appendChild(pen); const ctx = pen.getContext('2d'); ctx.strokeStyle = '#e81123'; ctx.lineWidth = 3; ctx.lineCap = 'round'; let drawing = false; pen.addEventListener('mousedown', e => { drawing = true; ctx.beginPath(); ctx.moveTo(e.clientX, e.clientY); }); pen.addEventListener('mousemove', e => { if (drawing) { ctx.lineTo(e.clientX, e.clientY); ctx.stroke(); } }); pen.addEventListener('mouseup', () => drawing = false); };
   doc._show.key = e => { const k = keyName(e); if (k === 'Escape') endShow(doc); else if (k === 'ArrowRight' || k === ' ' || k === 'Enter' || k === 'PageDown') { e.preventDefault(); nav(1); } else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); nav(-1); } else if (k === 'Home') { doc._show.idx = 0; render(); } else if (k === 'End') { doc._show.idx = doc.slides.length - 1; render(); } else if (k === 'b' || k === 'B') { show.classList.toggle('black'); } else if (k === 'w' || k === 'W') { show.classList.toggle('white'); } };

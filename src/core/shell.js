@@ -1,5 +1,6 @@
 // Application shell: window frame (title bar + QAT + search), backstage (File), status bar, document management
 import { h, ic, esc, $, $$, extOf, baseName, chord, keyName, debounce, relTime, fmtSize, uid, emitter, APP_NAME, VERSION } from './util.js';
+import * as PO from './printopts.js';
 import { Ribbon, showMenu, toast, dialog, confirmDlg, promptDlg, formDlg, zoomControl, contextMenu, busy, closeMenus } from './ui.js';
 import { settings, saveSettings, recentList, recentTouch, recentRemove, recentPin, snapshotGet } from './store.js';
 import Host from './host.js';
@@ -240,8 +241,13 @@ export class Shell {
     if ((ext === 'xml' || ext === 'mht' || ext === 'mhtml') && f.bytes) { const head = new TextDecoder('utf-8').decode(f.bytes.subarray(0, 4000)); if (/urn:schemas-microsoft-com:office:spreadsheet|progid="Excel/.test(head)) kind = 'excel'; else if (/PowerPoint\.Show|presentationml/.test(head)) kind = 'ppt'; }
     if (/^(epub|fb2|fbz)$/.test(ext) && f.bytes) { const R = await import('../reader/reader.js'); return R.openBook(this, f); }
     if (!kind) return toast('Định dạng .' + ext + ' chưa được hỗ trợ', 'err');
+    // v0.2.0: bảng tính > 6 MB mở thẳng bằng giao diện Web (engine Native rất chậm với tệp này — tồn đọng v0.1.9).
+    // Tắt bằng cài đặt largeSheetEngine = 'native'.
+    const fsize = f.bytes ? f.bytes.length : (+f.size || 0);
+    const bigSheet = kind === 'excel' && fsize > 6 * 1024 * 1024 && settings().largeSheetEngine !== 'native';
+    if (bigSheet && !f.forceWeb) toast('Bảng tính lớn (' + (fsize / 1048576).toFixed(1) + ' MB): mở bằng giao diện Web cho nhanh', 'info');
     // v0.1.6: Word / Excel / PowerPoint open in the native engine (LibreOffice core, full MS Office fidelity, no WebView)
-    if ((kind === 'word' || kind === 'excel' || kind === 'ppt') && !f.forceWeb && settings().officeEngine !== 'web' && await Host.lokAvailable()) {
+    if ((kind === 'word' || kind === 'excel' || kind === 'ppt') && !f.forceWeb && !bigSheet && settings().officeEngine !== 'web' && await Host.lokAvailable()) {
       const b0 = busy('Đang mở ' + f.name + ' bằng engine Native…');
       try { if (await Host.lokOpen(f)) { recentTouch({ id: 'lok_' + (f.path || f.name), name: f.name, kind, path: f.path || null, size: f.bytes ? f.bytes.length : 0 }, { ext, b64: null }); return null; } }
       finally { b0.done(); }
@@ -481,6 +487,7 @@ export class Shell {
     const settingsBox = h('div.print-set',
       h('button.btn.primary.big', { onclick: () => { close(); this.printDoc(doc); } }, ic('printer', 20), ' In'),
       h('div.muted', 'Chọn máy in hoặc "Lưu dưới dạng PDF" trong hộp thoại in của hệ thống.'),
+      (doc.kind === 'excel' || doc.kind === 'ppt') ? PO.panel(doc._printOpt || (doc._printOpt = PO.defaults())) : null, // v0.2.0 in nâng cao
       doc.printOptions ? doc.printOptions() : null);
     if (doc.printPreview) setTimeout(() => doc.printPreview(prev), 10);
     return h('div.print-wrap', settingsBox, prev);
@@ -489,6 +496,7 @@ export class Shell {
     const area = h('div#print-area');
     document.body.appendChild(area);
     Promise.resolve(doc.renderPrint ? doc.renderPrint(area) : null).then(() => {
+      if (doc._printOpt) { doc._printOpt.current = doc.kind === 'ppt' ? doc.cur : 0; PO.applyToArea(area, doc._printOpt); } // v0.2.0 phạm vi / lẻ-chẵn / N trang mỗi tờ
       document.body.classList.add('printing');
       setTimeout(() => {
         Host.print(doc.name);

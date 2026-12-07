@@ -210,6 +210,22 @@ export const Host = {
     if (this.kind === 'windows') { try { const r = await api('/api/aiweb', { url, title: title || '' }); if (r.ok) return true; } catch (e) {} }
     const w = window.open(url, 'oos_ai', 'width=520,height=820'); if (!w) window.open(url, '_blank'); return true;
   },
+  // v0.2.0: A.I "không đăng nhập" — tự gửi câu hỏi lên trang chat (WebView ẩn) và trả câu trả lời. Trả { ok, state, text }.
+  // state: answer | login | captcha | changed | timeout | unsupported | error. cfg = mục trong ai_web_providers.json
+  async aiWebAsk(provider, cfg, prompt, timeoutSec) {
+    const t = timeoutSec || 120;
+    if (N && N.aiWebAsk) { const r = await nativeCall('aiWebAsk', [JSON.stringify({ provider, url: cfg.url, cfg, prompt, timeoutSec: t })]); return r || { ok: false, state: 'error' }; }
+    if (this.kind === 'windows') {
+      try { const st = await api('/api/ai_web_status', null); if (st && st.webview2 === false) return { ok: false, state: 'unsupported' }; } catch (e) {}
+      try { const r = await api('/api/ai_web_ask', { provider, url: cfg.url, prompt, timeoutSec: t }); return r || { ok: false, state: 'error' }; } catch (e) { return { ok: false, state: 'unsupported', text: String(e && e.message || e) }; }
+    }
+    return { ok: false, state: 'unsupported' };
+  },
+  async aiWebShow(provider, cfg) {
+    if (N && N.aiWeb) { N.aiWeb(cfg.url, cfg.name || 'A.I'); return true; } // Android: cùng kho cookie với WebView ẩn
+    if (this.kind === 'windows') { try { const r = await api('/api/ai_web_show', { provider, url: cfg.url }); if (r && r.ok) return true; } catch (e) {} }
+    return this.aiWeb(cfg.url, cfg.name);
+  },
   async clipText() {
     if (N && N.clipText) { try { return N.clipText() || ''; } catch (e) {} }
     if (this.kind === 'windows') { try { const r = await api('/api/clipboard', {}); if (r.ok) return r.text || ''; } catch (e) {} }

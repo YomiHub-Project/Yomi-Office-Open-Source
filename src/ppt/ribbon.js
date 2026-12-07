@@ -1,8 +1,11 @@
 // PowerPoint ribbon: Home, Insert, Draw, Design, Transitions, Animations, Slide Show, Review, View, Help (+ contextual Shape/Picture/Chart/Table)
 import { h, ic } from '../core/util.js';
+import { pictureToolsGroup } from '../core/picformat.js';
 import { toast, showMenu, colorPicker, dialog, promptDlg, formDlg } from '../core/ui.js';
 import { settings } from '../core/store.js';
 import * as P from './cmds.js';
+import * as AN from './anim.js';
+import { TR_OPTIONS } from './pptx.js';
 import { helpTab } from '../core/help.js';
 import { drawTab } from '../core/ink.js';
 import { symbolDialog, qrDialog, iconsDialog } from '../core/insert.js';
@@ -29,7 +32,7 @@ export function ribbonDef(doc) {
 function homeTab(d) {
   return { id: 'home', label: 'Trang đầu', en: 'Home', groups: [
     { label: 'Bảng tạm', items: [
-      { type: 'split', big: true, label: 'Dán', icon: 'clipboard-paste', sc: 'Ctrl+V', run: () => P.pasteObj(d), menu: () => [{ label: 'Dán đối tượng', icon: 'clipboard-paste', disabled: !d.clip, run: () => P.pasteObj(d) }] },
+      { type: 'split', big: true, label: 'Dán', icon: 'clipboard-paste', sc: 'Ctrl+V', run: () => P.pasteObj(d), menu: () => [{ label: 'Dán đối tượng (Giữ định dạng nguồn)', icon: 'clipboard-paste', disabled: !d.clip, run: () => P.pasteObj(d) }, { label: 'Dùng chủ đề đích (Trộn định dạng)', icon: 'paintbrush', disabled: !d.clip, run: () => P.pasteObj(d, 'dest') }, { label: 'Dán dưới dạng ảnh', icon: 'image', disabled: !d.clip, run: () => P.pasteObj(d, 'picture') }, { label: 'Chỉ giữ văn bản', icon: 'type', disabled: !d.clip, run: () => P.pasteObj(d, 'text') }, { sep: true }, { label: 'Dán từ bộ nhớ tạm hệ thống (chữ/ảnh)', icon: 'clipboard', run: () => P.pasteSystem(d) }] }, // v0.2.0 Dán đặc biệt (A6 dùng chung #6, P0)
       { type: 'col', items: [
         { type: 'btn', label: 'Cắt', icon: 'scissors', sc: 'Ctrl+X', run: () => { if (sel(d)) { d.clip = JSON.parse(JSON.stringify(sel(d))); P.removeObj(d, sel(d)); } } },
         { type: 'btn', label: 'Sao chép', icon: 'copy', sc: 'Ctrl+C', run: () => { if (sel(d)) { d.clip = JSON.parse(JSON.stringify(sel(d))); toast('Đã sao chép'); } } },
@@ -154,7 +157,8 @@ function transitionsTab(d) {
     { label: 'Thời gian', items: [
       { type: 'col', items: [
         { type: 'drop', label: 'Âm thanh', icon: 'volume-2', menu: () => ['Không', 'Click', 'Chime', 'Whoosh'].map(s => ({ label: s, run: () => toast('Âm thanh chuyển tiếp: ' + s) })) },
-        { type: 'drop', label: 'Thời lượng', icon: 'timer', menu: () => [0.5, 0.8, 1, 1.5, 2].map(s => ({ label: s + ' giây', run: () => d.change('Thời lượng', () => d.slide.trDur = s) })) }
+        { type: 'drop', label: 'Thời lượng', icon: 'timer', menu: () => [0.5, 0.8, 1, 1.5, 2].map(s => ({ label: s + ' giây', run: () => d.change('Thời lượng', () => d.slide.trDur = s) })) },
+        { type: 'drop', label: 'Tùy chọn Hiệu ứng', icon: 'settings-2', menu: () => { const t = d.slide.transition; const opts = TR_OPTIONS[t === 'cover' ? 'push' : t]; if (!opts) return [{ label: 'Hiệu ứng này không có tùy chọn', disabled: true }]; return opts.map(o => ({ label: o[1], checked: (d.slide.trOpt || opts[0][0]) === o[0] || undefined, run: () => d.change('Tùy chọn hiệu ứng', () => d.slide.trOpt = o[0]) })); } } // v0.2.0 (A6 PowerPoint #9, P0)
       ] },
       { type: 'col', items: [
         { type: 'btn', label: 'Áp dụng cho Tất cả', icon: 'copy-plus', run: () => P.setTransition(d, d.slide.transition || 'none', true) },
@@ -171,6 +175,11 @@ function animationsTab(d) {
     { label: 'Hoạt ảnh', items: [{ type: 'gallery', width: 360, items: () => P.ANIMS.map(a => ({ title: a[1], preview: () => h('div.tr-prev', ic('sparkle', 18)), run: () => P.setAnimation(d, a[0]) })), more: () => P.animationMenu(d) }] },
     { label: 'Hoạt ảnh nâng cao', items: [
       { type: 'big', label: 'Thêm Hoạt ảnh', icon: 'plus', run: () => showMenu(P.animationMenu(d), menuPos()) },
+      { type: 'col', items: [ // v0.2.0: nhấn mạnh / thoát / đường chuyển động
+        { type: 'drop', label: 'Nhấn mạnh', icon: 'sparkles', menu: () => P.animationMenu(d, 'emph') },
+        { type: 'drop', label: 'Thoát', icon: 'log-out', menu: () => P.animationMenu(d, 'exit') },
+        { type: 'drop', label: 'Đường chuyển động', icon: 'route', menu: () => P.animationMenu(d, 'path') }
+      ] },
       { type: 'col', items: [
         { type: 'btn', label: 'Ngăn Hoạt ảnh', icon: 'panel-right', run: () => animPane(d) },
         { type: 'btn', label: 'Kích hoạt', icon: 'mouse-pointer-click', run: () => toast('Hoạt ảnh chạy khi bấm chuột lúc trình chiếu') }
@@ -178,8 +187,8 @@ function animationsTab(d) {
     ] },
     { label: 'Thời gian', items: [
       { type: 'col', items: [
-        { type: 'drop', label: 'Bắt đầu', icon: 'play', menu: () => ['Khi bấm chuột', 'Cùng lúc trước', 'Sau mục trước'].map(s => ({ label: s, run: () => { const o = sel(d); if (o) d.change('Bắt đầu', () => o.animStart = s); } })) },
-        { type: 'drop', label: 'Thời lượng', icon: 'timer', menu: () => [0.3, 0.5, 1, 2].map(s => ({ label: s + 's', run: () => { const o = sel(d); if (o) d.change('Thời lượng', () => o.animDur = s); } })) }
+        { type: 'drop', label: 'Bắt đầu', icon: 'play', menu: () => [['click', 'Khi bấm chuột'], ['with', 'Cùng lúc mục trước'], ['after', 'Sau mục trước']].map(s => ({ label: s[1], checked: (sel(d) && (sel(d).animStart || 'click')) === s[0] || undefined, run: () => { const o = sel(d); if (o) d.change('Bắt đầu', () => { o.animStart = s[0]; (d.slide.animOrder || []).forEach(a => { if (a[0] === o.id) a[2] = s[0]; }); }); } })) }, // v0.2.0: lưu mã (trước đây lưu chữ tiếng Việt nên trình chiếu không hiểu)
+        { type: 'drop', label: 'Thời lượng', icon: 'timer', menu: () => [0.3, 0.5, 1, 2].map(s => ({ label: s + 's', run: () => { const o = sel(d); if (o) d.change('Thời lượng', () => { o.animDur = s; (d.slide.animOrder || []).forEach(a => { if (a[0] === o.id) a[3] = s; }); }); } })) }
       ] }
     ] }
   ] };
@@ -250,6 +259,7 @@ function viewTab(d) {
       { type: 'big', label: 'Thường', icon: 'square', run: () => { const s = document.querySelector('.pp-sorter'); if (s) s.remove(); } },
       { type: 'big', label: 'Sắp xếp Trang chiếu', icon: 'layout-grid', run: () => P.slideSorter(d) },
       { type: 'big', label: 'Trang Ghi chú', icon: 'sticky-note', run: () => { d.notesEl.focus(); } },
+      { type: 'big', label: 'Trang chiếu Cái', icon: 'layout-dashboard', title: 'Slide Master: nền, phông, chân trang, số trang, logo cho mọi trang', run: () => import('./master.js').then(m => m.masterDialog(d)) }, // v0.2.0 (A6 PowerPoint #18, P0)
       { type: 'big', label: 'Đọc', icon: 'book-open', run: () => P.startShow(d, d.cur) },
       { type: 'big', label: 'Android DeX', icon: 'monitor', title: 'Chế độ Android DeX Desktop Mode & Chiếu màn hình ngoài / PC Link', run: () => import('../core/dex.js').then(m => m.openDexGuideDialog()) },
       { type: 'drop', big: true, label: 'Bảo vệ mắt', icon: 'sun', title: 'Chế độ bảo vệ mắt (WPS Eye Protection)', menu: () => import('../core/suites.js').then(m => m.eyeProtectionMenu(d)) }
@@ -297,6 +307,7 @@ function shapeFormatTab(d) {
 }
 function pictureFormatTab(d) {
   return { id: 'fmt-pic', label: 'Định dạng Ảnh', en: 'Picture Format', contextual: true, accent: '#c43e1c', groups: [
+    pictureToolsGroup(() => sel(d), (label, fn) => d.change(label, fn)), // v0.2.0 (A6 #20, P0)
     { label: 'Điều chỉnh', items: [
       { type: 'drop', big: true, label: 'Hiệu chỉnh', icon: 'sun', menu: () => [['', 'Gốc'], ['brightness(1.2)', 'Sáng hơn'], ['brightness(.8)', 'Tối hơn'], ['contrast(1.4)', 'Tương phản cao']].map(f => ({ label: f[1], run: () => { const o = sel(d); if (o) d.change('Hiệu chỉnh', () => o.filter = f[0]); } })) },
       { type: 'drop', big: true, label: 'Màu', icon: 'palette', menu: () => [['', 'Gốc'], ['grayscale(1)', 'Thang xám'], ['sepia(1)', 'Nâu đỏ'], ['saturate(1.8)', 'Rực rỡ']].map(f => ({ label: f[1], run: () => { const o = sel(d); if (o) d.change('Màu ảnh', () => o.filter = f[0]); } })) },
@@ -356,8 +367,15 @@ function addComment(d) { promptDlg('Chú thích cho trang ' + (d.cur + 1) + ':',
 function commentsPane(d) { const all = []; d.slides.forEach((s, i) => (s.comments || []).forEach(c => all.push('Trang ' + (i + 1) + ': ' + c.text))); dialog({ title: 'Chú thích', width: 480, body: h('div', all.length ? all.map(t => h('p', t)) : [h('p.muted', 'Chưa có chú thích.')]), buttons: [{ label: 'Đóng', primary: true }] }); }
 function showSetup(d) { formDlg('Thiết lập Trình chiếu', [{ key: 'loop', type: 'checkbox', label: 'Lặp lại liên tục đến khi nhấn Esc' }, { key: 'noanim', type: 'checkbox', label: 'Trình chiếu không có hoạt ảnh' }, { key: 'pen', type: 'color', label: 'Màu bút', value: '#e81123' }]).then(v => { if (v) { d._showOpts = v; toast('Đã lưu thiết lập trình chiếu'); } }); }
 function previewTransition(d) { const el = d.canvas; const t = d.slide.transition; if (!t) return toast('Trang này chưa có chuyển tiếp'); el.classList.remove('tr-anim'); void el.offsetWidth; el.classList.add('tr-anim', 'tr-' + t); setTimeout(() => el.classList.remove('tr-anim', 'tr-' + t), 800); }
-function previewAnim(d) { const o = sel(d); if (!o || !o.anim) return toast('Chọn đối tượng có hoạt ảnh'); const el = d.canvas.querySelector('[data-id="' + o.id + '"]'); if (el) { el.classList.remove('anim-' + o.anim); void el.offsetWidth; el.classList.add('anim-' + o.anim); } }
-function animPane(d) { const items = d.slide.objects.filter(o => o.anim).map((o, i) => (i + 1) + '. ' + (o.ph || o.type) + ' — ' + (P.ANIMS.find(a => a[0] === o.anim) || ['', o.anim])[1]); dialog({ title: 'Ngăn Hoạt ảnh', width: 420, body: h('div', items.length ? items.map(t => h('p', t)) : [h('p.muted', 'Chưa có hoạt ảnh trên trang này. Chọn đối tượng rồi thêm hoạt ảnh.')]), buttons: [{ label: 'Đóng', primary: true }] }); }
+function previewAnim(d) { // v0.2.0: xem trước cả chuỗi hoạt hình của đối tượng đang chọn (hoặc cả trang nếu không chọn)
+  const o = sel(d); const seq = AN.sequence(d.slide).filter(a => !o || a.o === o); if (!seq.length) return toast('Chọn đối tượng có hoạt ảnh');
+  const elOf = x => d.canvas.querySelector('[data-id="' + x.id + '"]'); const steps = AN.clickSteps(seq.map((a, i) => Object.assign({}, a, { start: i ? 'after' : 'click' })));
+  const restore = () => seq.forEach(a => { const el = elOf(a.o); if (el) { el.style.opacity = ''; el.style.visibility = ''; el.style.transition = el.style.webkitTransition = ''; if (el.dataset.baseTf != null) { el.style.transform = el.style.webkitTransform = el.dataset.baseTf; delete el.dataset.baseTf; } Array.prototype.slice.call(el.classList).forEach(c => { if (c.indexOf('anim-') === 0) el.classList.remove(c); }); } });
+  AN.prepareSlide(seq, elOf); const ms = AN.playStep(steps[0], elOf, 960, 540); setTimeout(restore, ms + 600); }
+function animPane(d) { // v0.2.0: Ngăn Hoạt ảnh liệt kê cả 4 nhóm theo thứ tự phát
+  const seq = AN.sequence(d.slide); const st = { click: 'Khi bấm', with: 'Cùng lúc', after: 'Sau mục trước' };
+  const items = seq.map((a, i) => (i + 1) + '. [' + AN.CLASS_NAME[a.cls] + '] ' + (a.o.ph || a.o.type) + ' — ' + AN.labelOf(a.cls, a.type) + ' · ' + st[a.start || 'click'] + (a.dur ? ' · ' + a.dur + 's' : ''));
+  dialog({ title: 'Ngăn Hoạt ảnh', width: 460, body: h('div', items.length ? items.map(t => h('p', t)) : [h('p.muted', 'Chưa có hoạt ảnh trên trang này. Chọn đối tượng rồi thêm hoạt ảnh.')]), buttons: [{ label: 'Đóng', primary: true }] }); }
 function designerDialog(d) { dialog({ title: 'Nhà thiết kế (A.I)', width: 520, body: h('div', h('p', 'Chọn một bố cục gợi ý cho trang hiện tại:'), h('div.pp-designer', LAYOUTS.slice(0, 6).map(l => { const b = h('button.pp-design-idea', ic(l[2], 20), h('div', l[1])); b.addEventListener('click', () => { P.changeLayout(d, l[0]); document.querySelector('.dlg-back') && document.querySelector('.dlg-back').remove(); toast('Đã áp dụng bố cục ' + l[1]); }); return b; }))), buttons: [{ label: 'Đóng', primary: true }] }); }
 function fontDialog(d) { const o = sel(d); if (!o) return toast('Chọn một hộp văn bản', 'err'); formDlg('Phông chữ', [{ key: 'font', label: 'Phông', value: o.font || d.theme.font }, { key: 'size', type: 'number', label: 'Cỡ', value: o.fontSize || 18 }, { key: 'color', type: 'color', label: 'Màu', value: o.color || '#000000' }]).then(v => { if (v) d.change('Phông chữ', () => { o.font = v.font; o.fontSize = parseFloat(v.size) || o.fontSize; o.color = v.color; }); }); }
 

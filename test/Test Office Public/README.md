@@ -29,3 +29,12 @@ Tạo ngày 04/12/2026 bằng `v019\src\test\mk_public_testset.py` (python-docx,
 | PowerPoint | 06 (.ppt), 07 (.odp) | Định dạng cũ / ODF |
 
 Chưa có: tệp macro (.xlsm/.docm/.pptm) — muốn tạo tệp có VBA phải bật "Trust access to the VBA project object model" trong MS Office (thay đổi cài đặt bảo mật, chủ dự án quyết định) hoặc dùng `test/mkoffice.js` (bộ ghi VBA của chính ứng dụng).
+
+## Bổ sung v0.2.0 (07/12/2026) — tệp có macro VBA (tồn đọng v0.1.9)
+| Tệp | Nội dung kiểm thử |
+|---|---|
+| `Excel-10 Macro VBA tinh lai va ham tu dinh nghia.xlsm` | Module1: `Sub TinhLai()` (vòng lặp, `Interior.Color`, `WorksheetFunction.Sum`, `MsgBox`, `Format`) + hàm tự định nghĩa `ThueVAT()` dùng trong ô D9 |
+| `Word-10 Macro VBA chen ngay va dem tu.docm` | NewMacros: `Sub ChenNgayVaDemTu()` (`Content.InsertAfter`, `Format(Date)`, `Words.Count`) |
+| `PowerPoint-08 Macro VBA tao slide tong ket.pptm` | Module1: `Sub TaoSlideTongKet()` (`Slides.Add`, `Shapes(n).TextFrame.TextRange.Text`) |
+
+Tạo bằng chính Yomi-Office v0.2.0 (`v020\test\mk_macro.py`, Playwright + bản build web), dữ liệu giả lập, không chứa thông tin cá nhân. Đã đọc lại: Excel 3 module (Module1 493 ký tự), Word `NewMacros`, PowerPoint `Module1`.

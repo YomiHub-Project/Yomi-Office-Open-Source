@@ -37,6 +37,7 @@
   function who(n){var m;
     if(m=/-(Android10plus|Android8-9|Android6-7)-(arm64-v8a|armeabi-v7a|x86_64)\.apk$/.exec(n))return ({Android10plus:'Android 10 trở lên',"Android8-9":'Android 8.0 – 9',"Android6-7":'Android 6.0 – 7.1'})[m[1]]+' · '+m[2];
     if(m=/-(Win10-11|Win7-8\.1)-(x64|x86|ARM64)(-Setup\.exe|\.msi|-portable\.zip)$/.exec(n))return (m[1]=='Win10-11'?'Windows 10/11':'Windows 7/8.1')+' '+m[2]+' · '+(m[3]=='-Setup.exe'?'Cài đặt (.exe)':m[3]=='.msi'?'Cài đặt (.msi)':'Portable (không cần cài)');
+    if(m=/-\d+\.\d+\.\d+(-Setup\.exe|\.msi|-portable\.zip)$/.exec(n))return 'Windows (Universal) · '+(m[1]=='-Setup.exe'?'Cài đặt (.exe)':m[1]=='.msi'?'Cài đặt (.msi)':'Portable (không cần cài)');
     if(/\.appxbundle$/.test(n))return 'Windows 10 (1809+) / 11 · gói Microsoft Store';
     return null;}
   var x=new XMLHttpRequest();x.open('GET','https://api.github.com/repos/YomiHub-Project/Yomi-Office-Open-Source/releases/latest');

@@ -279,7 +279,7 @@ export async function runSelfTest(shell) {
   });
 
   // ---------------- v0.1.8
-  await t('v019 Tên & phiên bản: Yomi-Office Open Source 0.1.9', async () => { const U = await import('./util.js'); if (U.APP_NAME !== 'Yomi-Office Open Source' || U.VERSION !== '0.1.9') throw new Error(U.APP_NAME + ' ' + U.VERSION); return U.APP_NAME + ' ' + U.VERSION; });
+  await t('v019 Tên ứng dụng: Yomi-Office Open Source', async () => { const U = await import('./util.js'); if (U.APP_NAME !== 'Yomi-Office Open Source' || !/^\d+\.\d+\.\d+$/.test(U.VERSION)) throw new Error(U.APP_NAME + ' ' + U.VERSION); return U.APP_NAME + ' ' + U.VERSION; }); // v0.2.0: không viết cứng số phiên bản (mục v020 kiểm 0.2.0)
   await t('v018 Excel: hàm liên kết nhiều sheet, 3D và nhiều bảng tính (Feature Check #30)', async () => {
     const M = await import('../excel/model.js'); const F = await import('../excel/formula.js'); const K = (r, c) => r * 20000 + c;
     const wb = new M.Workbook(); const a = wb.addSheet('Sheet1'), b = wb.addSheet('Sheet2'), c = wb.addSheet('Sheet3');
@@ -380,6 +380,64 @@ export async function runSelfTest(shell) {
     const a = p10.slides[0].objects.map(x => x.anim).filter(Boolean).join(','); const tr = p10.slides[0].transition;
     if (a !== 'flyLeft' || tr !== 'push') throw new Error('anim=' + a + ' transition=' + tr); return 'flyLeft + push';
   });
+
+  // ================================================================ v0.2.0
+  await t('v020 Tên & phiên bản 0.2.0', async () => { const U = await import('./util.js'); if (U.VERSION !== '0.2.0' || U.APP_NAME !== 'Yomi-Office Open Source') throw new Error(U.APP_NAME + ' ' + U.VERSION); return U.APP_NAME + ' ' + U.VERSION; });
+  await t('v020 Excel: IF / phép tính với mảng khác kích thước (#N/A như Excel)', async () => {
+    const M = await import('../excel/model.js'); const F = await import('../excel/formula.js'); const K = (r, c) => r * 20000 + c; const wb = new M.Workbook(); const s = wb.addSheet('S');
+    const cases = [['TEXTJOIN(",",FALSE,IFERROR(IF({1,0,1},{10,20},5),"NA"))', '10,5,NA'], ['COLUMNS(IF({1,0},{1,2,3},0))', '3'], ['ROWS(IF({1;0},{1,2},{3;4;5}))', '3'], ['TEXTJOIN(",",FALSE,IFERROR({1,2}+{1,2,3},"NA"))', '2,4,NA'], ['SUM(IF({1,2,3,4}>2,{1,2,3,4}))', '7']];
+    cases.forEach((c, i) => s.cells.set(K(i, 0), { f: c[0] })); new F.Calc(wb).recalc(); const bad = cases.filter((c, i) => String(s.get(i, 0).v) !== c[1]).map(c => c[0] + '=' + s.get(cases.indexOf(c), 0).v);
+    if (bad.length) throw new Error(bad.join('; ')); return cases.length + '/' + cases.length;
+  });
+  await t('v020 Excel: nút nhóm outline (+/−) — thu gọn/mở, nút cấp, khứ hồi .xlsx', async () => {
+    const M = await import('../excel/model.js'); const O = await import('../excel/outline.js'); const X = await import('../excel/xlsx.js');
+    const wb = new M.Workbook(); const s = wb.addSheet('S'); for (let r = 0; r < 10; r++) s.cells.set(r * 20000, { v: r });
+    for (let r = 1; r <= 8; r++) s.outlineR[r] = 1; [2, 3, 4, 6, 7].forEach(r => { s.outlineR[r] = 2; });
+    O.setGroup(s, 'r', 2, [2, 4], true); O.setGroup(s, 'r', 1, [1, 8], true); O.setGroup(s, 'r', 1, [1, 8], false);
+    if (!s.hiddenR[3] || s.hiddenR[6]) throw new Error('thu gọn/mở sai'); O.showLevel(s, 'r', 3); if (s.hiddenR[3]) throw new Error('nút cấp sai');
+    O.setGroup(s, 'r', 2, [6, 7], true); const wb2 = new M.Workbook(); await X.readXlsx(wb2, await X.writeXlsx(wb, {})); const s2 = wb2.sheets[0];
+    if (!s2.olColR[8] || s2.outlineR[7] !== 2) throw new Error('khứ hồi .xlsx mất trạng thái'); return 'gutter ' + O.gutter(s, 'r', 1) + 'px';
+  });
+  await t('v020 Excel: thẻ thực thể (Entity Card) + biểu đồ: tiêu đề trục, lưới, xu hướng (khứ hồi .xlsx)', async () => {
+    const xx = await docOf('excel'); xx.setInput(0, 0, '=ENTITY("Ada","Nhóm","Thiết kế")'); xx.recalc && xx.recalc(true);
+    const E = await import('../excel/entitycard.js'); const ok = E.showEntityCard(xx, 0, 0); await wait(200); const dlg = document.querySelector('.entity-card'); const has = !!(dlg && /Nhóm/.test(dlg.textContent));
+    const b = document.querySelector('.dlg-back, .dialog-back'); if (b) b.remove(); document.querySelectorAll('.dlg, .dialog').forEach(d => { if (d.querySelector('.entity-card')) d.remove(); });
+    if (!ok || !has) throw new Error('không mở được thẻ');
+    const M = await import('../excel/model.js'); const X = await import('../excel/xlsx.js'); const wb = new M.Workbook(); const s = wb.addSheet('S'); [['T', 'V'], ['a', 1], ['b', 3]].forEach((r, i) => r.forEach((v, c) => s.cells.set(i * 20000 + c, { v })));
+    s.objects.push({ id: 'c', type: 'chart', kind: 'column', src: 'A1:B3', x: 100, y: 10, w: 300, h: 200, xTitle: 'Trục X', yTitle: 'Trục Y', grid: false, trend: true });
+    const wb2 = new M.Workbook(); await X.readXlsx(wb2, await X.writeXlsx(wb, {})); const o = wb2.sheets[0].objects.find(q => q.type === 'chart');
+    if (!o || o.xTitle !== 'Trục X' || o.yTitle !== 'Trục Y' || o.grid !== false || !o.trend) throw new Error('biểu đồ: ' + JSON.stringify(o)); return 'thẻ + biểu đồ OK';
+  });
+  await t('v020 PowerPoint: hoạt hình 4 nhóm + Tùy chọn hiệu ứng chuyển trang (lưu → mở lại)', async () => {
+    const AN = await import('../ppt/anim.js'); const p = await docOf('ppt'); const s = p.slides[0]; const o1 = s.objects[0], o2 = s.objects[1] || s.objects[0];
+    AN.setEffect(s, o1, 'entr', 'flyLeft'); AN.setEffect(s, o1, 'emph', 'pulse'); AN.setEffect(s, o2, 'path', 'pathDown'); AN.setEffect(s, o2, 'exit', 'fadeOut'); s.transition = 'push'; s.trOpt = 'u';
+    const b = await p.save('pptx'); const q = await docOf('ppt'); await q.load(b, 'pptx'); const seq = AN.sequence(q.slides[0]).map(a => a.cls + ':' + a.type).join(',');
+    if (seq !== 'entr:flyLeft,emph:pulse,path:pathDown,exit:fadeOut' || q.slides[0].trOpt !== 'u') throw new Error(seq + ' / ' + q.slides[0].trOpt); return seq;
+  });
+  await t('v020 PowerPoint: hình bo tròn có chữ giữ màu nền + Trang chiếu Cái + Dán đặc biệt', async () => {
+    const p = await docOf('ppt'); p.slides[0].objects.push({ id: 'rr', type: 'shape', shape: 'roundRect', x: 100, y: 300, w: 300, h: 120, fill: '#2e75b6', text: 'Bo tròn' });
+    const b = await p.save('pptx'); const q = await docOf('ppt'); await q.load(b, 'pptx'); const rr = q.slides[0].objects.find(o => o.shape === 'roundRect');
+    if (!rr || rr.type !== 'shape' || String(rr.fill).toLowerCase() !== '#2e75b6') throw new Error('roundRect: ' + JSON.stringify(rr && { t: rr.type, f: rr.fill }));
+    const MS = await import('../ppt/master.js'); q.master = { footer: 'VISICONS', slideNo: true }; MS.applyMasterAll(q); const f = q.slides[0].objects.filter(o => o.fromMaster).length;
+    if (f !== 2) throw new Error('bản cái: ' + f); q.selectedObj = rr; q.clip = JSON.parse(JSON.stringify(rr)); const P = await import('../ppt/cmds.js'); await P.pasteObj(q, 'text'); const last = q.slide.objects[q.slide.objects.length - 1];
+    if (last.type !== 'text' || !/Bo tròn/.test(last.html)) throw new Error('dán chỉ văn bản'); return 'roundRect + bản cái + dán';
+  });
+  await t('v020 Ảnh: cắt / cắt theo hình / nén / xóa nền (canvas, ngoại tuyến)', async () => {
+    const PF = await import('./picformat.js'); const c = document.createElement('canvas'); c.width = 200; c.height = 100; const x2 = c.getContext('2d'); x2.fillStyle = '#ffffff'; x2.fillRect(0, 0, 200, 100); x2.fillStyle = '#c00000'; x2.fillRect(60, 20, 80, 60); const src = c.toDataURL('image/png');
+    const a = await PF.crop(src, { l: 25, t: 0, r: 25, b: 0 }); const b2 = await PF.cropShape(src, 'ellipse'); const cmp = await PF.compress(src, 100, 0.8); const rb = await PF.removeBackground(src, 30);
+    if (a.w !== 100 || a.h !== 100 || !/^data:image\/png/.test(b2.src) || cmp.w !== 100 || rb.removed < 0.5) throw new Error(JSON.stringify({ a: [a.w, a.h], cmp: cmp.w, rb: rb.removed })); return 'xóa ' + Math.round(rb.removed * 100) + '% nền';
+  });
+  await t('v020 In nâng cao: phạm vi / lẻ-chẵn / N trang mỗi tờ', async () => {
+    const PO = await import('./printopts.js'); const area = document.createElement('div'); for (let i = 0; i < 5; i++) { const d = document.createElement('div'); d.className = 'pslide'; area.appendChild(d); }
+    const n = PO.applyToArea(area, { range: 'odd', perSheet: 2 }); if (n !== 2 || JSON.stringify(PO.parseRange('1-3,5', 9)) !== '[1,2,3,5]') throw new Error('n=' + n); return 'lẻ + 2/tờ = ' + n + ' tờ';
+  });
+  await t('v020 A.I không đăng nhập: danh sách trang + mã tiêm (tự gửi câu hỏi lên web)', async () => {
+    const A = await import('../ai/ai.js'); const wp = await A.webProviders(); const keys = Object.keys(wp).filter(k => k[0] !== '_'); if (keys.length < 5) throw new Error('providers=' + keys.length);
+    const js = await (await fetch('ai_webask.js')).text(); if (js.indexOf('__yomiAsk') < 0) throw new Error('ai_webask.js'); new Function(js);
+    return keys.join(',') + ' · host.aiWebAsk=' + (typeof Host.aiWebAsk);
+  });
+  // Word v0.2.0 (Antigravity A7)
+  try { const WT = await import('../word/selftest_word020.js'); await WT.run(t, shell); } catch (e) { log(false, 'v020 Word: nạp selftest_word020.js', e.message); }
 
   const summary = 'OOSTEST DONE | ' + pass + ' passed, ' + fail + ' failed';
   console.log(summary);

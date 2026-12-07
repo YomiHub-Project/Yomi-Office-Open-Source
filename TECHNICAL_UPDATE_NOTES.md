@@ -1,8 +1,45 @@
-# Office Open Source Project — Ghi chú kỹ thuật cập nhật
+﻿# Office Open Source Project — Ghi chú kỹ thuật cập nhật
 
 **BẮT BUỘC ĐỌC TRƯỚC MỖI LẦN CẬP NHẬT.**
 
 Chủ dự án yêu cầu tạo và duy trì tài liệu này ngày 25/10/2026. Quy định được ghi thêm trong `AGENTS.md` ở gốc dự án. Mỗi người hoặc tác nhân tự động cập nhật ứng dụng phải đọc toàn bộ tài liệu, kiểm tra trạng thái và bổ sung kết quả sau khi làm việc.
+
+---
+
+## v0.2.0 — 07/12/2026 (Claude + Google Antigravity `/swarm`)
+
+**Người thực hiện:** Claude (giao diện dùng chung `src\src` trừ `word\**`, Excel, PowerPoint, A.I, Android, tài liệu, phát hành) và Google Antigravity (runner, đồng bộ 289 repo tham chiếu `v020_refs`, đối chiếu ribbon MS Office 16, phần Word `src\src\word\**`, Windows host + bộ cài, kiểm thử Windows). Phân công: `v020\coord\PHAN_CONG_SWARM.md`. Nhật ký chi tiết từng bước: `v020\coord\TIEN_DO_claude.md`, `TIEN_DO_antigravity.md`; lưu tự động 5 phút/lần: `TIEN_DO_HIEN_TAI.md`, `CHECKPOINT_LOG.md`, `v020\checkpoints\`.
+**Quyết định đã chốt với chủ dự án (07/12/2026 14:46):** giữ 9 APK + bộ cài Windows như v0.1.9; **A.I "không đăng nhập" đổi sang tự gửi câu hỏi lên trang chat** (WebView ẩn, không vượt captcha, lỗi → mở trang chat); OAuth đồng bộ cloud chưa có; bỏ các repo khai thác/crack/xóa watermark/thương mại; lưu tiến độ 5 phút/lần.
+
+### A. Nhật ký thay đổi (Claude)
+| Thời gian | Hạng mục | Thay đổi | Tệp | Kiểm thử |
+|---|---|---|---|---|
+| 07/12 15:00 | C3 IF mảng khác kích thước | Kích thước lớn nhất, phần thiếu `#N/A`; hàm vô hướng lan trên mảng trả `#N/A` thay vì `undefined` | `excel/functions.js`, `excel/formula.js` | node 12/12 |
+| 07/12 15:01 | C2 Nút nhóm outline | Mô-đun `excel/outline.js`; lề + nút cấp; đọc/ghi `collapsed`, `outlinePr`, `outlineLevelRow/Col`; **sửa lỗi mất nhóm của hàng/cột rỗng khi lưu** | `excel/outline.js`, `grid.js`, `xlsx.js`, `model.js`, `cmds.js` | 20/20 |
+| 07/12 15:02 | C1 Phiên bản 0.2.0 | `core/util.js`, `build.gradle` (versionCode 20, flavor 20010–20040), script build/test v020 | — | — |
+| 07/12 15:12 | C4 Hoạt hình PowerPoint 4 nhóm + tùy chọn chuyển trang | Mô-đun `ppt/anim.js`; đọc/ghi `<p:timing>` entr/emph/exit/path; bỏ việc đổi chỗ đối tượng; sửa "Bắt đầu" lưu chữ | `ppt/anim.js`, `pptx.js`, `cmds.js`, `ribbon.js` | 14/14 |
+| 07/12 15:17 | C5 A.I tự gửi lên web | `static/ai_webask.js`, `ai_web_providers.json` (7 trang), `core/host.js`, `ai/ai.js`, Android `AiWebAsk.java` + `Bridge.aiWebAsk` | — | cú pháp OK; chạy thật ở kiểm thử thiết bị |
+| 07/12 15:20 | C10 Entity Card + roundRect | `excel/entitycard.js` (Ctrl+Shift+F5); `pptx.js` giữ hình có chữ là shape, màu chủ đề | — | bundle OK |
+| 07/12 15:31–15:36 | C11 P0 MS Office | Định dạng Ảnh (`core/picformat.js`), Thành phần Biểu đồ, Trang chiếu Cái (`ppt/master.js`), In nâng cao (`core/printopts.js`), Dán đặc biệt PowerPoint; hợp nhất `UI_LAYOUT_WORD.json` | — | 5/5, 7/7, 4/4, 6/6 |
+| 07/12 15:48 | selftest | 77 mục; Chromium 158 headless (Playwright) | `core/selftest.js` | 77/77 sau bản sửa Word của Antigravity |
+| 07/12 15:50 | C6 tệp macro | `Excel-10 .xlsm`, `Word-10 .docm`, `PowerPoint-08 .pptm` trong `Test Office Public` | `test/mk_macro.py` | đọc lại đủ module VBA |
+| 07/12 16:04 | Video Note 9 0 MB (tồn đọng) | `test_android_v020.ps1` dùng `adb screenrecord` từng đoạn 175 s + ghép ffmpeg | — | Note 9: video 1,2 MB |
+| 07/12 16:30 | C7 Bảng tính > 6 MB | Bỏ qua engine Native, mở bằng giao diện Web; cài đặt `largeSheetEngine: "native"` để tắt | `core/shell.js`, Android `Bridge.java` (`isLargeSheet`, `sizeOf`); Windows: YEU_CAU_antigravity #7 | build web thử `dist-modern-t` OK |
+
+### B. Kiểm thử Android (Claude)
+| Thiết bị | Kết quả |
+|---|---|
+| Note 9 (SM-N960N, Android 10) + DeX + TV, job 040 | **39/39**: mở 23/23 tệp, DeX, TV, không văng, video 1,2 MB |
+| Emulator Android 6 / 14 + TV, job 041 | **21/21** và **22/22**, selftest 77/77 |
+
+### C. Windows (Antigravity A2–A4 lượt 1; Claude tiếp quản 17:23 khi Antigravity hết hạn mức)
+- Lượt 1 (script `build_v020_windows.ps1` do Antigravity chạy, 16:09–18:14): đủ 27 tệp. Lượt 2 (job 044, Claude, có C7, 18:25–22:31; máy ngủ ~2 giờ khi mất kết nối).
+- Bài học: gọi `Start-Process powershell -File` với đường dẫn có dấu cách phải trích dẫn (job 043 lỗi); đếm tệp bộ cài phải `-Recurse` vì bộ cài nằm trong thư mục con `Windows 7-8.1`/`Windows 10-11` (job 044 báo FAIL giả).
+- A5 phần 1 (job 046, `test_compare_v020.ps1 -SkipCompare`): **25/25 tệp**, cài/gỡ **20/20** (Win7–8.1 x86/x64, Win10–11 x86/x64 × portable/.msi/Setup.exe), selftest **77/77**, DOCX→PDF, quét Office, `/api/ai_web_status`, video `windows_v020_qa.mp4`.
+- A5 phần 2 / B2 (Antigravity, sau khi hồi hạn mức): so sánh 23 tệp `Test Office` với MS Office 16, ảnh chỉ trong `shots\internal`, báo cáo `coord\ms_compare_report.md`.
+
+### C0. Windows (Antigravity)
+Xem `v020\coord\TIEN_DO_antigravity.md` và `windows_qa_report.md` (A2 API A.I web, A2b đóng tiến trình trước khi cài/gỡ, A3 script phát hành + Universal, A4 build, A5 kiểm thử).
 
 ---
 

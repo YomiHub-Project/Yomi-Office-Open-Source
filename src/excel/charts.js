@@ -90,6 +90,8 @@ export function renderChart(container, data, o) {
   else series.forEach(s => s.values.forEach(v => { if (v == null) return; if (v > vmax) vmax = v; if (v < vmin) vmin = v; }));
   if (kind === 'line' || kind === 'scatter') { const all = [].concat.apply([], series.map(s => s.values.filter(v => v != null))); const mn = Math.min.apply(null, all); if (mn > 0 && mn > (vmax - mn) * 0.5) vmin = mn - (vmax - mn) * 0.1; }
   const sc = niceScale(vmin, vmax, 5);
+  // v0.2.0: tiêu đề trục (Thêm Thành phần › Tiêu đề trục) chừa chỗ ở lề trái/dưới
+  if (o.yTitle) left += 18; if (o.xTitle) bottom -= 16;
   // axes area
   const labelW = Math.max.apply(null, [sc.min, sc.max].map(v => fmtVal(v, data.nf).length)) * 6.5 + 8;
   left += horiz ? Math.min(140, Math.max.apply(null, data.cats.map(c => String(c).length)) * 6.3 + 8) : labelW;
@@ -99,8 +101,8 @@ export function renderChart(container, data, o) {
   // gridlines + value labels
   for (let v = sc.min; v <= sc.max + sc.step / 2; v += sc.step) {
     const p = vy(v);
-    if (horiz) { el('line', { x1: p, y1: top, x2: p, y2: bottom, stroke: '#e5e5e5' }, svg); txt(svg, p, bottom + 14, fmtVal(+v.toPrecision(10), data.nf), { 'text-anchor': 'middle', 'font-size': 10 }); }
-    else { el('line', { x1: left, y1: p, x2: right, y2: p, stroke: '#e5e5e5' }, svg); txt(svg, left - 5, p + 4, fmtVal(+v.toPrecision(10), data.nf), { 'text-anchor': 'end', 'font-size': 10 }); }
+    if (horiz) { if (o.grid !== false) el('line', { x1: p, y1: top, x2: p, y2: bottom, stroke: '#e5e5e5' }, svg); txt(svg, p, bottom + 14, fmtVal(+v.toPrecision(10), data.nf), { 'text-anchor': 'middle', 'font-size': 10 }); }
+    else { if (o.grid !== false) el('line', { x1: left, y1: p, x2: right, y2: p, stroke: '#e5e5e5' }, svg); txt(svg, left - 5, p + 4, fmtVal(+v.toPrecision(10), data.nf), { 'text-anchor': 'end', 'font-size': 10 }); }
   }
   const n = data.cats.length || 1;
   const band = (horiz ? ph : pw) / n;
@@ -109,6 +111,18 @@ export function renderChart(container, data, o) {
   data.cats.forEach((c, i) => { if (i % every) return; if (horiz) txt(svg, left - 5, top + band * (i + 0.5) + 4, String(c).slice(0, 22), { 'text-anchor': 'end', 'font-size': 10 }); else if (kind !== 'scatter') txt(svg, left + band * (i + 0.5), bottom + 14, String(c).slice(0, 14), { 'text-anchor': 'middle', 'font-size': 10 }); });
   el('line', horiz ? { x1: left, y1: top, x2: left, y2: bottom, stroke: '#bfbfbf' } : { x1: left, y1: vy(Math.max(0, sc.min)), x2: right, y2: vy(Math.max(0, sc.min)), stroke: '#bfbfbf' }, svg);
   const zero = vy(Math.max(sc.min, Math.min(0, sc.max)));
+  // v0.2.0: tiêu đề trục
+  if (o.yTitle) { const t = txt(svg, 0, 0, String(o.yTitle), { 'text-anchor': 'middle', 'font-size': 11, fill: '#595959' }); t.setAttribute('transform', 'translate(' + (horiz ? 12 : 12) + ',' + ((top + bottom) / 2) + ') rotate(-90)'); }
+  if (o.xTitle) txt(svg, (left + right) / 2, bottom + 32, String(o.xTitle), { 'text-anchor': 'middle', 'font-size': 11, fill: '#595959' });
+  // v0.2.0: đường xu hướng tuyến tính (bình phương tối thiểu) cho chuỗi đầu tiên — Thêm Thành phần › Đường xu hướng
+  const drawTrend = () => {
+    if (!o.trend || horiz || !series.length) return; const s0 = series[0]; const P = []; s0.values.forEach((v, i) => { if (v != null && isFinite(v)) P.push([kind === 'scatter' && data.xs ? data.xs[i] : i, v]); });
+    if (P.length < 2) return; const nn = P.length; let sx = 0, sy = 0, sxy = 0, sxx = 0; P.forEach(q => { sx += q[0]; sy += q[1]; sxy += q[0] * q[1]; sxx += q[0] * q[0]; });
+    const den = nn * sxx - sx * sx; if (!den) return; const m = (nn * sxy - sx * sy) / den, b = (sy - m * sx) / nn;
+    const X = i => kind === 'scatter' && data.xs ? null : left + band * (i + 0.5); const x0 = P[0][0], x1 = P[nn - 1][0];
+    let ax, bx; if (kind === 'scatter' && data.xs) { const xs2 = niceScale(Math.min.apply(null, data.xs), Math.max.apply(null, data.xs), 6); ax = left + (x0 - xs2.min) / (xs2.max - xs2.min) * pw; bx = left + (x1 - xs2.min) / (xs2.max - xs2.min) * pw; } else { ax = X(x0); bx = X(x1); }
+    const ln = el('line', { x1: ax, y1: vy(m * x0 + b), x2: bx, y2: vy(m * x1 + b), stroke: pal[0], 'stroke-width': 1.5, 'stroke-dasharray': '5,4' }, svg); el('title', {}, ln).textContent = 'Xu hướng: y = ' + (+m.toPrecision(4)) + 'x + ' + (+b.toPrecision(4));
+  };
   const isBar = kind === 'column' || kind === 'bar' || kind === 'column-stacked' || kind === 'combo';
   if (isBar) {
     const barSeries = kind === 'combo' ? series.slice(0, Math.max(1, series.length - 1)) : series;
@@ -126,7 +140,7 @@ export function renderChart(container, data, o) {
       el('title', {}, rect).textContent = s.name + ' — ' + data.cats[i] + ': ' + fmtVal(v, data.nf);
       if (o.labels) txt(svg, horiz ? r.x + r.width + 3 : r.x + r.width / 2, horiz ? r.y + r.height / 2 + 4 : r.y - 3, fmtVal(v, data.nf), { 'text-anchor': horiz ? 'start' : 'middle', 'font-size': 9 });
     }));
-    if (kind !== 'combo') return svg;
+    if (kind !== 'combo') { drawTrend(); return svg; }
   }
   const lineSeries = kind === 'combo' ? series.slice(-1) : series;
   const xs = kind === 'scatter' && data.xs ? data.xs : null;
@@ -140,6 +154,7 @@ export function renderChart(container, data, o) {
     else if (kind !== 'scatter') el('path', { d: pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(''), fill: 'none', stroke: col, 'stroke-width': 2.25, 'stroke-linejoin': 'round' }, svg);
     pts.forEach((p, i) => { const c = el('circle', { cx: p[0], cy: p[1], r: kind === 'scatter' ? 4 : 3, fill: kind === 'scatter' ? col : '#fff', stroke: col, 'stroke-width': 1.5 }, svg); if (o.labels) txt(svg, p[0], p[1] - 7, fmtVal(s.values[i], data.nf), { 'text-anchor': 'middle', 'font-size': 9 }); });
   });
+  drawTrend();
   return svg;
 }
 // rasterize SVG chart to PNG data URL (for DOCX/PPTX/print fallbacks)

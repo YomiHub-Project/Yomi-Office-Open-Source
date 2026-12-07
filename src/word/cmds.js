@@ -3,6 +3,21 @@ import { h, ic, esc, $, $$, keyName, chord, clamp, uid, readFileAsDataUrl, bytes
 import { toast, showMenu, contextMenu, dialog, promptDlg, confirmDlg, formDlg, colorPicker } from '../core/ui.js';
 import { settings } from '../core/store.js';
 import Host from '../core/host.js';
+import * as F from './features.js';
+export {
+  ensureWordStyles, getIndentCm, setIndentCm, getSpacingPt, setSpacingPt, renderSpinboxItem,
+  navComment,
+  ensureHf, setHfOption, setHfText, enterHfEdit, exitHfEdit, insertSectionBreak, renderPageHfFrames, formatHfPreview, resolveHfText, hfSlotForPage, sectionIndexAtCursor,
+  tableMergeCells, tableSplitCells, tableSplitTable, tableAutoFit, tableRepeatHeader, tableAlign9, tableTextDir, tableFormulaDialog, applyTableFormula, evalTableFormula, TABLE_STYLES, applyTableStyle, toggleTableOption,
+  stylesPane, upsertCustomStyle, deleteCustomStyle, syncCustomStylesCss,
+  crossRefDialog, insertCrossRef, updateCrossRefs,
+  STYLE_SETS, applyStyleSet,
+  selectWordObject, alignObject, rotateObject, groupObjects, ungroupObjects, orderObject,
+  insertCaption, insertCaptionDialog, insertListOfFigures, updateAllTables,
+  setMarkupMode, installTrackEnhanced, navChange, acceptAndNext, rejectAndNext, revisionsPane,
+  compareDocumentsAsync, compareDocumentsDialog,
+  editRecipientsDialog, toggleMergeHighlight, toggleMergePreview, mergeRecordNav, findRecipientDialog, mergeFinishFiltered
+} from './features.js';
 
 const ec = (cmd, val) => { try { document.execCommand(cmd, false, val); } catch (e) {} };
 export function focusBody(doc) { doc.body.focus(); if (!window.getSelection().rangeCount || !doc.body.contains(window.getSelection().anchorNode)) doc.restoreCaret(); }
@@ -69,6 +84,8 @@ export const STYLES = [
   ['Title', 'Tiêu đề', { cls: 'wd-title' }], ['Subtitle', 'Phụ đề', { cls: 'wd-subtitle' }], ['Quote', 'Trích dẫn', { tag: 'blockquote' }], ['Intense Quote', 'Trích dẫn nổi bật', { tag: 'blockquote', cls: 'wd-intense' }], ['Code', 'Mã', { tag: 'pre' }], ['List Paragraph', 'Đoạn danh sách', { cls: 'wd-listpara' }]
 ];
 export function applyStyle(doc, name) {
+  const isCustom = (doc.customStyles || []).some(s => s.name === name);
+  if (isCustom) return F.applyCustomOrBuiltInStyle(doc, name, STYLES, applyStyle);
   const def = STYLES.find(s => s[0] === name) || STYLES[0];
   run(doc, () => {
     const blocks = selectedBlocks(doc);
@@ -174,7 +191,7 @@ export function insertText(doc, t) { run(doc, () => ec('insertText', t)); }
 export function insertHtml(doc, html) { run(doc, () => ec('insertHTML', html)); }
 export async function insertImage(doc) { const files = await Host.openFiles('image/*'); if (!files.length) return; const f = files[0]; insertImageUrl(doc, bytesToDataUrl(f.bytes, /\.png$/i.test(f.name) ? 'image/png' : /\.gif$/i.test(f.name) ? 'image/gif' : /\.svg$/i.test(f.name) ? 'image/svg+xml' : 'image/jpeg')); }
 export function insertImageUrl(doc, url) { const img = new Image(); img.onload = () => { const w = Math.min(img.naturalWidth, doc.pageW - doc.marg[1] - doc.marg[3]); run(doc, () => ec('insertHTML', '<img src="' + url + '" style="width:' + w + 'px;max-width:100%" alt="">')); }; img.src = url; }
-export function selectImage(doc, img) { doc._selImg = img; $$('img.wd-selimg', doc.body).forEach(i => i.classList.remove('wd-selimg')); img.classList.add('wd-selimg'); if (doc.ribbon) { doc._ctxImg = true; doc.updateContextualTabs && doc.updateContextualTabs(); } }
+export function selectImage(doc, img, multi) { F.selectWordObject(doc, img, multi); }
 export async function insertTableDialog(doc) {
   const v = await tableGrid(doc); if (!v) return;
   let html = '<table class="wd-table"><tbody>';
@@ -207,7 +224,7 @@ export function insertField(doc, type) {
 }
 export function insertSymbol(doc, ch) { run(doc, () => ec('insertText', ch)); }
 export function insertEquation(doc, latex) { import('../math/math.js').then(m => m.renderInline(latex).then(svg => insertHtml(doc, '<span class="wd-eq" contenteditable="false" data-latex="' + esc(latex) + '">' + svg + '</span>&nbsp;'))); }
-export function insertHeaderFooter(doc) { toast('Đầu trang/Chân trang: thiết lập ở Bố trí > Thiết lập trang hoặc khi In'); }
+export function insertHeaderFooter(doc, which) { F.enterHfEdit(doc, which || 'header'); }
 export function insertTOC(doc) {
   const heads = $$('h1,h2,h3', doc.body);
   if (!heads.length) return toast('Chưa có đề mục (Heading) nào để tạo mục lục', 'err');
@@ -226,11 +243,17 @@ export function insertCover(doc) {
 
 // ---------------------------------------------------------------- tables (context)
 export function tableOp(doc, op) {
+  if (op === 'mergeCells') return F.tableMergeCells(doc);
+  if (op === 'splitCells') return F.tableSplitCells(doc);
+  if (op === 'splitTable') return F.tableSplitTable(doc);
+  if (op === 'repeatHeader') return F.tableRepeatHeader(doc);
+  if (op === 'textDir') return F.tableTextDir(doc);
+  if (op === 'formula') return F.tableFormulaDialog(doc);
   const sel = window.getSelection(); let cell = sel.anchorNode; if (cell && cell.nodeType === 3) cell = cell.parentElement; cell = cell && cell.closest('td,th'); if (!cell) return;
   const tr = cell.closest('tr'), table = cell.closest('table'); const ci = Array.prototype.indexOf.call(tr.children, cell);
   run(doc, () => {
     if (op === 'rowAbove' || op === 'rowBelow') { const nr = tr.cloneNode(true); Array.prototype.forEach.call(nr.children, c => c.innerHTML = '<br>'); tr.parentNode.insertBefore(nr, op === 'rowBelow' ? tr.nextSibling : tr); }
-    else if (op === 'colLeft' || op === 'colRight') { Array.prototype.forEach.call(table.rows, row => { const ref = row.children[ci]; const nc = h(ref.tagName.toLowerCase(), { html: '<br>' }); row.insertBefore(nc, op === 'colRight' ? ref.nextSibling : ref); }); }
+    else if (op === 'colLeft' || op === 'colRight') { Array.prototype.forEach.call(table.rows, row => { const ref = row.children[ci] || row.lastElementChild; if (!ref) return; const nc = h(ref.tagName.toLowerCase(), { html: '<br>' }); row.insertBefore(nc, op === 'colRight' ? ref.nextSibling : ref); }); }
     else if (op === 'delRow') { if (table.rows.length > 1) tr.remove(); }
     else if (op === 'delCol') { Array.prototype.forEach.call(table.rows, row => { if (row.children[ci]) row.children[ci].remove(); }); }
     else if (op === 'delTable') { table.remove(); }
@@ -239,8 +262,8 @@ export function tableOp(doc, op) {
     else if (op === 'mergeRight') { const nx = cell.nextElementSibling; if (nx) { cell.colSpan = (cell.colSpan || 1) + (nx.colSpan || 1); cell.innerHTML += ' ' + nx.innerHTML; nx.remove(); } }
   });
 }
-export function tableStyle(doc, style) { const cell = currentCell(); if (!cell) return; const table = cell.closest('table'); run(doc, () => { table.className = 'wd-table ' + style; }); }
-function currentCell() { let n = window.getSelection().anchorNode; if (n && n.nodeType === 3) n = n.parentElement; return n && n.closest ? n.closest('td,th') : null; }
+export function tableStyle(doc, style) { F.applyTableStyle(doc, style); }
+export function currentCell() { let n = window.getSelection().anchorNode; if (n && n.nodeType === 3) n = n.parentElement; return n && n.closest ? n.closest('td,th') : null; }
 
 // ---------------------------------------------------------------- find & replace
 export function findDialog(doc, replace) {
@@ -290,7 +313,7 @@ export function commentsPane(doc) {
   const draw = () => { body.innerHTML = ''; if (!doc.comments.length) body.appendChild(h('div.muted', 'Chưa có chú thích. Chọn văn bản rồi bấm Chú thích Mới.')); doc.comments.forEach(cm => { const card = h('div.cm-card' + (cm.resolved ? '.resolved' : ''), h('div.cm-head', h('b', cm.author), h('span.muted', ' ' + cm.time)), h('div.muted', '“' + cm.anchor + '”'), h('div', cm.text), h('div.cm-act', h('button.btn', { onclick: () => { const el = doc.body.querySelector('[data-cid="' + cm.id + '"]'); if (el) el.scrollIntoView({ block: 'center' }); } }, 'Đi tới'), h('button.btn', { onclick: () => { cm.resolved = !cm.resolved; draw(); doc.markDirty(); } }, cm.resolved ? 'Mở lại' : 'Giải quyết'), h('button.btn', { onclick: () => { doc.comments = doc.comments.filter(x => x !== cm); const el = doc.body.querySelector('[data-cid="' + cm.id + '"]'); if (el) { const p = el.parentNode; while (el.firstChild) p.insertBefore(el.firstChild, el); p.removeChild(el); } draw(); doc.markDirty(); } }, 'Xóa'))); body.appendChild(card); }); };
   draw(); doc.el.appendChild(pane);
 }
-export function toggleTrack(doc) { doc.trackChanges = !doc.trackChanges; doc.body.classList.toggle('wd-tracking', doc.trackChanges); toast(doc.trackChanges ? 'Đã bật Theo dõi thay đổi — nội dung mới sẽ được đánh dấu' : 'Đã tắt Theo dõi thay đổi'); doc.updateStatus(); doc.refreshUi(); if (doc.trackChanges) installTrack(doc); }
+export function toggleTrack(doc) { doc.trackChanges = !doc.trackChanges; doc.body.classList.toggle('wd-tracking', doc.trackChanges); toast(doc.trackChanges ? 'Đã bật Theo dõi thay đổi — nội dung mới sẽ được đánh dấu' : 'Đã tắt Theo dõi thay đổi'); doc.updateStatus(); doc.refreshUi(); if (doc.trackChanges) { installTrack(doc); F.installTrackEnhanced(doc); } }
 function installTrack(doc) { if (doc._trackHook) return; doc._trackHook = true; doc.body.addEventListener('beforeinput', e => { if (!doc.trackChanges) return; if (e.inputType === 'insertText' && e.data) { e.preventDefault(); ec('insertHTML', '<ins class="wd-ins" data-author="' + esc(settings().userName) + '">' + esc(e.data) + '</ins>'); } }); }
 export function acceptChanges(doc, all) { run(doc, () => { const ins = $$(all ? 'ins.wd-ins' : 'ins.wd-ins', doc.body); ins.forEach(i => { const p = i.parentNode; while (i.firstChild) p.insertBefore(i.firstChild, i); p.removeChild(i); }); $$('del.wd-del', doc.body).forEach(d => d.remove()); }); toast('Đã chấp nhận thay đổi'); }
 export function rejectChanges(doc) { run(doc, () => { $$('ins.wd-ins', doc.body).forEach(i => i.remove()); $$('del.wd-del', doc.body).forEach(d => { const p = d.parentNode; while (d.firstChild) p.insertBefore(d.firstChild, d); p.removeChild(d); }); }); toast('Đã từ chối thay đổi'); }
@@ -345,10 +368,11 @@ export function paragraphDialog(doc) {
   formDlg('Đoạn văn', [
     { key: 'align', type: 'select', label: 'Căn lề', value: cs.textAlign === 'center' ? 'Center' : cs.textAlign === 'right' ? 'Right' : cs.textAlign === 'justify' ? 'Full' : 'Left', options: [['Left', 'Trái'], ['Center', 'Giữa'], ['Right', 'Phải'], ['Full', 'Đều hai bên']] },
     { key: 'line', type: 'select', label: 'Giãn dòng', value: '1.15', options: [['1', '1,0'], ['1.15', '1,15'], ['1.5', '1,5'], ['2', '2,0']] },
-    { key: 'before', type: 'number', label: 'Cách trước (pt)', value: Math.round(parseFloat(cs.marginTop) * 0.75) || 0 },
-    { key: 'after', type: 'number', label: 'Cách sau (pt)', value: Math.round(parseFloat(cs.marginBottom) * 0.75) || 8 },
-    { key: 'indent', type: 'number', label: 'Thụt lề trái (cm)', value: Math.round(parseFloat(cs.marginLeft) / 37.8 * 10) / 10 || 0 }
-  ], { width: 420 }).then(v => { if (!v) return; run(doc, () => { align(doc, v.align); lineSpacing(doc, v.line); selectedBlocks(doc).forEach(bl => { bl.style.marginTop = v.before + 'pt'; bl.style.marginBottom = v.after + 'pt'; bl.style.marginLeft = (v.indent * 37.8) + 'px'; }); }); });
+    { key: 'before', type: 'number', label: 'Cách trước (pt)', value: F.getSpacingPt(doc, 'before') || 0 },
+    { key: 'after', type: 'number', label: 'Cách sau (pt)', value: F.getSpacingPt(doc, 'after') },
+    { key: 'indent', type: 'number', label: 'Thụt lề trái (cm)', value: F.getIndentCm(doc, 'left') || 0, step: 0.1 },
+    { key: 'indentR', type: 'number', label: 'Thụt lề phải (cm)', value: F.getIndentCm(doc, 'right') || 0, step: 0.1 }
+  ], { width: 420 }).then(v => { if (!v) return; run(doc, () => { align(doc, v.align); lineSpacing(doc, v.line); selectedBlocks(doc).forEach(bl => { bl.style.marginTop = v.before + 'pt'; bl.style.marginBottom = v.after + 'pt'; bl.style.marginLeft = (v.indent * 96 / 2.54) + 'px'; bl.style.marginRight = (v.indentR * 96 / 2.54) + 'px'; }); }); });
 }
 
 // ---------------------------------------------------------------- page setup / print
@@ -385,15 +409,23 @@ export function renderPrint(doc, area) {
   const clone = doc.body.cloneNode(true);
   clone.querySelectorAll('.wd-frames').forEach(f => f.remove());
   clone.removeAttribute('contenteditable'); clone.removeAttribute('style');
+  const hTxt = F.formatHfPreview(F.resolveHfText(doc, 0, 'header', 'default'), 1, doc.pageCount || 1);
+  const fTxt = F.formatHfPreview(F.resolveHfText(doc, 0, 'footer', 'default'), 1, doc.pageCount || 1);
+  if (hTxt) area.appendChild(h('div', { style: { fontSize: '9.5pt', color: '#555', marginBottom: '8px', borderBottom: '1px solid #eee', paddingBottom: '4px' } }, hTxt));
   const wrap = h('div.wd-body'); wrap.innerHTML = clone.innerHTML; area.appendChild(wrap);
+  if (fTxt) area.appendChild(h('div', { style: { fontSize: '9.5pt', color: '#555', marginTop: '8px', borderTop: '1px solid #eee', paddingTop: '4px' } }, fTxt));
 }
 export function printPreview(doc, box) {
   clearSelectionArtifacts(doc);
   box.innerHTML = '';
   const [w, hh] = (doc.orientation === 'landscape' ? [doc.pageH, doc.pageW] : [doc.pageW, doc.pageH]);
   const sc = Math.min(1, (box.clientWidth - 40) / w);
-  const page = h('div.wd-pp', { style: { width: w + 'px', minHeight: hh + 'px', padding: doc.marg.map(x => x + 'px').join(' '), webkitTransform: 'scale(' + sc + ')', transform: 'scale(' + sc + ')', transformOrigin: 'top center', marginBottom: (hh * (sc - 1)) + 'px' } });
-  page.innerHTML = doc.body.innerHTML;
+  const page = h('div.wd-pp', { style: { width: w + 'px', minHeight: hh + 'px', padding: doc.marg.map(x => x + 'px').join(' '), position: 'relative', webkitTransform: 'scale(' + sc + ')', transform: 'scale(' + sc + ')', transformOrigin: 'top center', marginBottom: (hh * (sc - 1)) + 'px' } });
+  const hTxt = F.formatHfPreview(F.resolveHfText(doc, 0, 'header', F.hfSlotForPage(doc, 0, 0)), 1, doc.pageCount || 1);
+  const fTxt = F.formatHfPreview(F.resolveHfText(doc, 0, 'footer', F.hfSlotForPage(doc, 0, 0)), 1, doc.pageCount || 1);
+  if (hTxt) page.appendChild(h('div', { style: { fontSize: '9.5pt', color: '#555', marginBottom: '6px' } }, hTxt));
+  const bodyDiv = h('div'); bodyDiv.innerHTML = doc.body.innerHTML; page.appendChild(bodyDiv);
+  if (fTxt) page.appendChild(h('div', { style: { fontSize: '9.5pt', color: '#555', marginTop: '12px' } }, fTxt));
   box.appendChild(page);
 }
 
@@ -412,6 +444,12 @@ export function extraCommands(doc) {
     { label: 'Thay thế (Ctrl+H)', icon: 'replace', run: () => findDialog(doc, true) },
     { label: 'Mục lục', icon: 'list', run: () => insertTOC(doc) },
     { label: 'Dẫn hướng', icon: 'panel-left', run: () => navPane(doc) },
+    { label: 'Quản lý Kiểu (Styles)', icon: 'palette', run: () => F.stylesPane(doc, STYLES, applyStyle, clearFormat) },
+    { label: 'Tham chiếu chéo', icon: 'link', run: () => F.crossRefDialog(doc) },
+    { label: 'Danh mục Hình ảnh', icon: 'captions', run: () => F.insertListOfFigures(doc, 'Hình') },
+    { label: 'Danh mục Bảng biểu', icon: 'table', run: () => F.insertListOfFigures(doc, 'Bảng') },
+    { label: 'Đầu trang & Chân trang', icon: 'panel-top', run: () => F.enterHfEdit(doc, 'header') },
+    { label: 'So sánh tài liệu', icon: 'git-compare', run: () => F.compareDocumentsDialog(doc) },
     { label: 'Thống kê số từ', icon: 'calculator', run: () => wordCountDialog(doc) }
   ];
 }

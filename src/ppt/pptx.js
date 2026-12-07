@@ -2,6 +2,7 @@
 import { JSZipLib, esc, extOf, bytesToDataUrl, dataUrlToBytes, utf8Decode } from '../core/util.js';
 import { THEMES, blankSlide, layoutObjects } from './templates.js';
 import { SW, SH } from './ppt.js';
+import { readTiming, writeTiming, sequence } from './anim.js';
 
 const EMU = 914400 / 96; // emu per px for our 1280x720 logical canvas scaled; we use EMU per px with 96dpi then map
 // PPTX default slide 13.333in x 7.5in = 12192000 x 6858000 EMU for 16:9; map to SW x SH px
@@ -59,7 +60,7 @@ function relIdOf(el) {
 }
 async function parseSlide(zip, doc, rels, theme) {
   const s = { id: 's' + Math.random().toString(36).slice(2), layout: 'blank', objects: [], notes: '', transition: null, bg: null };
-  const tr = all(doc, 'transition')[0]; if (tr && tr.firstElementChild) s.transition = mapTransition(tr.firstElementChild.localName);
+  const tr = all(doc, 'transition')[0]; const te = tr && Array.prototype.find.call(tr.childNodes, c => c.nodeType === 1); if (te) { s.transition = mapTransition(te.localName); const dir = at(te, 'dir'), ori = at(te, 'orient'); if (dir || ori) s.trOpt = (ori ? ori + '-' : '') + (dir || ''); const spd = at(tr, 'dur') || at(tr, 'p14:dur'); if (spd && +spd > 0) s.trDur = +spd / 1000; } // v0.2.0 Tùy chọn hiệu ứng (hướng)
   const spTree = all(doc, 'spTree')[0]; if (!spTree) return s;
   for (let node = spTree.firstChild; node; node = node.nextSibling) {
     if (node.nodeType !== 1) continue;
@@ -70,12 +71,9 @@ async function parseSlide(zip, doc, rels, theme) {
     else if (ln === 'graphicFrame') { const o = parseGraphic(node); if (o) s.objects.push(o); }
     if (s.objects.length > n0) { const c = all(node, 'cNvPr')[0]; if (c) Object.defineProperty(s.objects[s.objects.length - 1], '_spid', { value: at(c, 'id'), enumerable: false, configurable: true }); }
   }
-  // v0.1.9: hiệu ứng xuất hiện (entrance) trong <p:timing> → o.anim (trước đây bỏ qua)
-  { const order = []; all(doc, 'cTn').forEach(ct => { if (at(ct, 'presetClass') !== 'entr') return; const tg = all(ct, 'spTgt')[0]; const id = tg && at(tg, 'spid'); if (!id || order.some(x => x.id === id)) return; order.push({ id, anim: mapEntrance(+at(ct, 'presetID'), +at(ct, 'presetSubtype')) }); });
-    if (order.length) { order.forEach(a => { const o = s.objects.find(x => x._spid === a.id); if (o) o.anim = a.anim; });
-      // trình chiếu hiện hiệu ứng theo thứ tự đối tượng → xếp các đối tượng có hiệu ứng theo thứ tự trong timing (giữ nguyên vị trí các đối tượng khác)
-      const slots = []; s.objects.forEach((o, i) => { if (o.anim) slots.push(i); }); const animd = order.map(a => s.objects.find(x => x._spid === a.id && x.anim)).filter(Boolean);
-      if (animd.length === slots.length) slots.forEach((i, k) => { s.objects[i] = animd[k]; }); } }
+  // v0.2.0: đọc đủ 4 nhóm hoạt hình trong <p:timing> (xuất hiện, nhấn mạnh, thoát, đường chuyển động) theo đúng thứ tự phát → s.animOrder.
+  // (v0.1.9 chỉ đọc 'entr' và đổi chỗ đối tượng để khớp thứ tự — làm sai thứ tự lớp; nay giữ nguyên thứ tự lớp)
+  readTiming(doc, s);
   { const phs = s.objects.map(o => o.ph).filter(Boolean); if (phs.indexOf('title') >= 0) s.layout = phs.indexOf('subtitle') >= 0 ? 'title' : phs.some(x => /^body/.test(x)) ? (phs.indexOf('body2') >= 0 ? 'two' : 'content') : 'titleonly'; }
   return s;
 }
@@ -97,9 +95,16 @@ function parseShape(sp, theme) {
     }).join('');
     if (paras.length === 1) html = html.replace(/^<div>|<\/div>$/g, '');
   }
-  const fill = all(sp, 'spPr')[0] && kid(kid(all(sp, 'spPr')[0], 'solidFill'), 'srgbClr');
+  const spPr = all(sp, 'spPr')[0]; const sf = spPr && kid(spPr, 'solidFill');
+  const fill = sf && kid(sf, 'srgbClr');
+  // v0.2.0: màu tô theo chủ đề (schemeClr accent1–6) — trước đây bỏ qua nên hình dùng màu mặc định
+  const sch = sf && kid(sf, 'schemeClr'); const schCol = sch ? ({ accent1: 0, accent2: 1, accent3: 2, accent4: 3, accent5: 4, accent6: 5 }[at(sch, 'val')] != null ? theme.colors[{ accent1: 0, accent2: 1, accent3: 2, accent4: 3, accent5: 4, accent6: 5 }[at(sch, 'val')]] : /^(bg1|lt1)$/.test(at(sch, 'val')) ? '#FFFFFF' : /^(tx1|dk1)$/.test(at(sch, 'val')) ? '#000000' : null) : null;
   const geom = all(sp, 'prstGeom')[0]; const shapeType = geom ? at(geom, 'prst') : null;
-  if (!txBody && shapeType && shapeType !== 'rect') return { id: 'o' + Math.random().toString(36).slice(2), type: 'shape', shape: mapPrst(shapeType), x: f.x, y: f.y, w: f.w, h: f.h, rot: f.rot, fill: fill ? '#' + at(fill, 'val') : theme.colors[0], stroke: 'none' };
+  const fillCol = fill ? '#' + at(fill, 'val') : schCol;
+  // v0.2.0 (lỗi QA v0.1.9, PowerPoint-04): hình KHÔNG phải hình chữ nhật (roundRect, ellipse…) hoặc hình chữ nhật có màu tô, có chữ, không phải placeholder
+  // → giữ là "shape" có chữ (trước đây thành hộp văn bản: mất hình dạng và màu nền)
+  if (txBody && html && !ph && ((shapeType && shapeType !== 'rect') || fillCol)) return { id: 'o' + Math.random().toString(36).slice(2), type: 'shape', shape: mapPrst(shapeType || 'rect'), x: f.x, y: f.y, w: f.w, h: f.h, rot: f.rot, fill: fillCol || theme.colors[0], stroke: 'none', text: html, color: color || null, b: bold || undefined, fontSize: fontSize || undefined, align: align || undefined };
+  if (!txBody && shapeType && shapeType !== 'rect') return { id: 'o' + Math.random().toString(36).slice(2), type: 'shape', shape: mapPrst(shapeType), x: f.x, y: f.y, w: f.w, h: f.h, rot: f.rot, fill: fillCol || theme.colors[0], stroke: 'none' };
   if (html || ph) return { id: 'o' + Math.random().toString(36).slice(2), type: 'text', ph, x: f.x, y: f.y, w: f.w, h: f.h, rot: f.rot, html, fontSize: fontSize || (ph === 'title' ? 40 : ph === 'subtitle' ? 24 : 18), align, b: bold, color };
   return { id: 'o' + Math.random().toString(36).slice(2), type: 'shape', shape: mapPrst(shapeType || 'rect'), x: f.x, y: f.y, w: f.w, h: f.h, rot: f.rot, fill: fill ? '#' + at(fill, 'val') : theme.colors[0], stroke: 'none', text: html };
 }
@@ -199,12 +204,12 @@ function phTag(ph, layout) {
 function slideXml(s, theme, images, srels, n) {
   let shapes = ''; let idc = 2;
   const E = (px, which) => Math.round(px * (which === 'x' ? EMUX : EMUY));
-  const animIds = [];
+  const spids = {};
   s.objects.forEach(o => {
     const id0 = idc;
     const xfrm = '<a:xfrm' + (o.rot ? ' rot="' + Math.round(o.rot * 60000) + '"' : '') + '><a:off x="' + E(o.x, 'x') + '" y="' + E(o.y, 'y') + '"/><a:ext cx="' + E(o.w, 'x') + '" cy="' + E(o.h, 'y') + '"/></a:xfrm>';
     if (o.type === 'text' || (o.type === 'shape' && !o.shape)) {
-      const paras = plainRuns(o.html);
+      const paras = plainRuns(o.field === 'slidenum' ? String(n) : o.html); // v0.2.0 số trang của Trang chiếu Cái
       const body = paras.map(p => '<a:p>' + (p.bullet ? '<a:pPr' + (o.align ? ' algn="' + algn(o.align) + '"' : '') + '><a:buChar char="•"/></a:pPr>' : (o.align ? '<a:pPr algn="' + algn(o.align) + '"/>' : '')) + p.runs.map(r => runXml(r, o)).join('') + '</a:p>').join('') || '<a:p><a:endParaRPr/></a:p>';
       const phXml = o.ph ? '<p:nvSpPr><p:cNvPr id="' + (idc++) + '" name="' + (o.ph) + '"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr>' + phTag(o.ph, s.layout) + '</p:nvPr></p:nvSpPr>' : '<p:nvSpPr><p:cNvPr id="' + (idc++) + '" name="TextBox"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>';
       shapes += '<p:sp>' + phXml + '<p:spPr>' + xfrm + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"' + (o.valign === 'middle' ? ' anchor="ctr"' : o.valign === 'bottom' ? ' anchor="b"' : '') + '><a:normAutofit/></a:bodyPr><a:lstStyle/>' + body + '</p:txBody></p:sp>';
@@ -225,23 +230,19 @@ function slideXml(s, theme, images, srels, n) {
       // represent chart as a titled placeholder box (data table) to keep file valid without a chart part
       shapes += '<p:sp><p:nvSpPr><p:cNvPr id="' + (idc++) + '" name="Chart"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>' + xfrm + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="F2F2F2"/></a:solidFill></p:spPr><p:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:rPr sz="1400" b="1"/><a:t>' + xmlEsc('[Biểu đồ] ' + (o.title || '')) + '</a:t></a:r></a:p></p:txBody></p:sp>';
     }
-    if (o.anim && idc > id0) animIds.push({ id: id0, anim: o.anim });
+    if (idc > id0 && o.id) spids[o.id] = id0; // v0.2.0: mọi đối tượng có hình → spid để ghi hoạt hình
   });
   const bg = s.bg && hex(typeof s.bg === 'string' ? s.bg : (s.bg.color || '')) ? '<p:bg><p:bgPr><a:solidFill><a:srgbClr val="' + hex(typeof s.bg === 'string' ? s.bg : s.bg.color) + '"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>' : '';
-  const trans = s.transition ? '<p:transition><p:' + trPrst(s.transition) + '/></p:transition>' : '';
-  const timing = animTiming(animIds);   // v0.1.9: ghi hiệu ứng xuất hiện để MS PowerPoint chạy được
+  const trans = s.transition ? '<p:transition' + (s.trDur ? ' spd="' + (s.trDur <= 0.5 ? 'fast' : s.trDur <= 1 ? 'med' : 'slow') + '"' : '') + '><p:' + trPrst(s.transition) + trAttrs(s) + '/></p:transition>' : '';
+  const timing = writeTiming(sequence(s).filter(a => spids[a.o.id]).map(a => ({ id: spids[a.o.id], cls: a.cls, type: a.type, start: a.start, dur: a.dur, d: a.o.animPathD }))); // v0.2.0: 4 nhóm hoạt hình
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld>' + bg + '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>' + shapes + '</p:spTree></p:cSld>' + '<p:clrMapOvr><a:overrideClrMapping bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:clrMapOvr>' + trans + timing + '</p:sld>';
 }
 function runXml(r, o) { const st = r.st || {}; const sz = o && o.fontSize ? ' sz="' + Math.round(o.fontSize * 100) + '"' : ''; const b = (st.b || (o && o.b)) ? ' b="1"' : ''; const it = st.i ? ' i="1"' : ''; const u = st.u ? ' u="sng"' : ''; const col = hex(st.color || (o && o.color)); const fill = col ? '<a:solidFill><a:srgbClr val="' + col + '"/></a:solidFill>' : ''; const font = o && o.font ? '<a:latin typeface="' + xmlEsc(o.font) + '"/>' : ''; return '<a:r><a:rPr lang="vi-VN"' + sz + b + it + u + '>' + fill + font + '</a:rPr><a:t>' + xmlEsc(r.text) + '</a:t></a:r>'; }
-function animTiming(list) {
-  if (!list.length) return '';
-  const P = { fadeIn: [10, 0, 'fade'], flyLeft: [2, 8, null], flyBottom: [2, 4, null], zoomIn: [53, 16, 'fade'], bounce: [26, 0, 'fade'], spin: [21, 1, 'wheel(1)'] };
-  let n = 3; const pars = list.map(a => { const [pid, sub, filt] = P[a.anim] || P.fadeIn; const c = n; n += 5;
-    const eff = filt ? '<p:animEffect transition="in" filter="' + filt + '"><p:cBhvr><p:cTn id="' + (c + 4) + '" dur="500"/><p:tgtEl><p:spTgt spid="' + a.id + '"/></p:tgtEl></p:cBhvr></p:animEffect>'
-      : '<p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="' + (c + 4) + '" dur="500" fill="hold"/><p:tgtEl><p:spTgt spid="' + a.id + '"/></p:tgtEl><p:attrNameLst><p:attrName>' + (sub === 8 ? 'ppt_x' : 'ppt_y') + '</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="' + (sub === 8 ? '0-#ppt_w/2' : '1+#ppt_h/2') + '"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="' + (sub === 8 ? '#ppt_x' : '#ppt_y') + '"/></p:val></p:tav></p:tavLst></p:anim>';
-    return '<p:par><p:cTn id="' + c + '" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="' + (c + 1) + '" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="' + (c + 2) + '" presetID="' + pid + '" presetClass="entr" presetSubtype="' + sub + '" fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="' + (c + 3) + '" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="' + a.id + '"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set>' + eff + '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>'; });
-  return '<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>' + pars.join('') + '</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>';
-}
+// v0.2.0: thuộc tính hướng của hiệu ứng chuyển trang (Tùy chọn hiệu ứng) — theo schema PresentationML: push/wipe/cover/pull dir=l|r|u|d, split orient=horz|vert dir=in|out
+function trAttrs(s) { const o = s.trOpt; if (!o) return ''; const t = trPrst(s.transition);
+  if (t === 'split') { const m = /^(horz|vert)-(in|out)$/.exec(o); return m ? ' orient="' + m[1] + '" dir="' + m[2] + '"' : ''; }
+  if ((t === 'push' || t === 'wipe') && /^[lrud]$/.test(o)) return ' dir="' + o + '"'; if (t === 'zoom' && /^(in|out)$/.test(o)) return ' dir="' + o + '"'; return ''; }
+export const TR_OPTIONS = { push: [['l', 'Từ phải'], ['r', 'Từ trái'], ['u', 'Từ dưới'], ['d', 'Từ trên']], wipe: [['l', 'Từ phải'], ['r', 'Từ trái'], ['u', 'Từ dưới'], ['d', 'Từ trên']], split: [['vert-out', 'Dọc ra ngoài'], ['vert-in', 'Dọc vào trong'], ['horz-out', 'Ngang ra ngoài'], ['horz-in', 'Ngang vào trong']], zoom: [['in', 'Vào'], ['out', 'Ra']] };
 function algn(a) { return { left: 'l', center: 'ctr', right: 'r', justify: 'just' }[a] || 'l'; }
 function prstOf(shape) { const m = { rect: 'rect', roundRect: 'roundRect', ellipse: 'ellipse', triangle: 'triangle', diamond: 'diamond', pentagon: 'pentagon', hexagon: 'hexagon', octagon: 'octagon', star5: 'star5', star4: 'star4', heart: 'heart', cloud: 'cloud', rightArrow: 'rightArrow', leftArrow: 'leftArrow', upArrow: 'upArrow', downArrow: 'downArrow', leftRightArrow: 'leftRightArrow', chevron: 'chevron', plus: 'plus', parallelogram: 'parallelogram', trapezoid: 'trapezoid', flowProcess: 'flowChartProcess', flowDecision: 'flowChartDecision', flowTerminator: 'flowChartTerminator', callout: 'wedgeRectCallout', smiley: 'smileyFace', line: 'line', lightning: 'lightningBolt', moon: 'moon', donut: 'donut' }; return m[shape] || 'rect'; }
 function trPrst(t) { return { fade: 'fade', push: 'push', wipe: 'wipe', split: 'split', cut: 'cut', zoom: 'zoom', morph: 'fade', fall: 'fade', flip: 'fade' }[t] || 'fade'; }

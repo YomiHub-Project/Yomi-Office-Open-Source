@@ -218,10 +218,22 @@ def('IF', LOGIC, 'logical_test, [value_if_true], [value_if_false]', 'Trả về 
   let t = calc.eval(args[0], ctx);
   if (t instanceof Ref) t = calc.deref(t, true);
   if (isArr(t)) {
-    // v0.1.9: nhánh trả về mảng thì lấy PHẦN TỬ cùng vị trí (có lan 1 hàng/1 cột như Excel) — trước đây trả nguyên mảng vào từng ô → SUM(IF({1,2,3,4}>2,{1,2,3,4})) = 0
-    const cache = {}; const branch = k => { if (!(k in cache)) { const br = args[k]; if (!br || br.t === 'missing') cache[k] = undefined; else { const r = calc.eval(br, ctx); cache[k] = r instanceof Ref ? calc.deref(r, true) : r; } } return cache[k]; };
-    const pick = (r, i, j) => { if (!isArr(r)) return r; const row = r.length === 1 ? r[0] : r[i]; if (!row) return E.NA; const v = row.length === 1 ? row[0] : row[j]; return v === undefined ? E.NA : v; };
-    return t.map((row, i) => row.map((v, j) => { const b = bool(v); if (b instanceof Err) return b; const k = b ? 1 : 2; const br = args[k]; if (!br || br.t === 'missing') return b ? (args[1] ? 0 : true) : false; return pick(branch(k), i, j); }));
+    // v0.1.9: lấy PHẦN TỬ cùng vị trí của nhánh mảng. v0.2.0: kích thước kết quả = lớn nhất giữa điều kiện và các nhánh mảng
+    // (mở rộng chiều có kích thước 1 như Excel; vị trí không có phần tử → #N/A), vd IF({1,0,1},{10,20},5) = {10,5,#N/A}
+    const cache = {}; const branch = k => { if (!(k in cache)) { const br = args[k]; if (!br || br.t === 'missing') cache[k] = undefined; else { let r; try { r = calc.eval(br, ctx); } catch (e) { if (!(e instanceof Err)) throw e; r = e; } cache[k] = r instanceof Ref ? calc.deref(r, true) : r; } } return cache[k]; };
+    const dim = m => isArr(m) ? [m.length, (m[0] || []).length] : [1, 1];
+    let R = t.length, C = (t[0] || []).length;
+    for (const k of [1, 2]) { const br = args[k]; if (!br || br.t === 'missing') continue; const v = branch(k); if (isArr(v)) { const d = dim(v); R = Math.max(R, d[0]); C = Math.max(C, d[1]); } }
+    const at = (m, i, j) => { if (!isArr(m)) return m; const row = m.length === 1 ? m[0] : m[i]; if (!row) return E.NA; const v = row.length === 1 ? row[0] : row[j]; return v === undefined ? E.NA : v; };
+    const out = [];
+    for (let i = 0; i < R; i++) { const row = []; for (let j = 0; j < C; j++) {
+      const v = at(t, i, j); if (v instanceof Err) { row.push(v); continue; }
+      const b = bool(v); if (b instanceof Err) { row.push(b); continue; }
+      const k = b ? 1 : 2; const br = args[k];
+      if (!br || br.t === 'missing') { row.push(b ? (args[1] ? 0 : true) : false); continue; }
+      row.push(at(branch(k), i, j));
+    } out.push(row); }
+    return out;
   }
   const b = bool(t); if (b instanceof Err) throw b;
   if (b) return args.length > 1 ? (args[1].t === 'missing' ? 0 : calc.eval(args[1], ctx)) : true;

@@ -1,4 +1,4 @@
-// Yomi-Office Open Source v0.1.9 - Setup (Windows 7+, .NET Framework 4.0+, x86/x64/ARM64)
+// Yomi-Office Open Source v0.2.0 - Setup (Windows 7+, .NET Framework 4.0+, x86/x64/ARM64)
 // Per-user install (no admin), Vietnamese UI, DPI-aware fonts, silent mode: Setup.exe /S [/D=C:\path]
 using System;
 using System.Collections.Generic;
@@ -13,17 +13,17 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Yomi-Office Open Source 0.1.9 Setup")]
+[assembly: AssemblyTitle("Yomi-Office Open Source 0.2.0 Setup")]
 [assembly: AssemblyProduct("Yomi-Office Open Source")]
-[assembly: AssemblyVersion("0.1.9.0")]
-[assembly: AssemblyFileVersion("0.1.9.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
 [assembly: AssemblyCompany("Yomi-Office Open Source Project")]
 
 namespace OfficeOpenSourceSetup
 {
     static class Program
     {
-        public const string Ver = "0.1.9";
+        public const string Ver = "0.2.0";
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         public static string DefaultDir { get { return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"), "YomiOfficeOpenSource"); } }
 
@@ -73,19 +73,8 @@ namespace OfficeOpenSourceSetup
         {
             dir = Path.GetFullPath(dir);
             string prevDir = ExistingDir();
-            // close a running copy from target or previous install folder (upgrade)
-            foreach (Process p in Process.GetProcessesByName("OfficeOpenSource"))
-            {
-                try
-                {
-                    string fn = p.MainModule.FileName;
-                    if (fn.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || (!string.IsNullOrEmpty(prevDir) && fn.StartsWith(prevDir, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        p.Kill(); p.WaitForExit(3000);
-                    }
-                }
-                catch { }
-            }
+            // close running OfficeOpenSource.exe, soffice.bin, and child msedgewebview2.exe scoped to target or previous install folder
+            OfficeOpenSourceCleanup.ProcessCleanup.CloseInDirs(new[] { dir, prevDir }, Process.GetCurrentProcess().Id);
             string appDir = Path.Combine(dir, "app");
             if (Directory.Exists(appDir)) try { Directory.Delete(appDir, true); } catch { }
             Directory.CreateDirectory(dir);

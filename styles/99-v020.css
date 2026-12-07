@@ -1,0 +1,67 @@
+/* v0.2.0 — PowerPoint: hoạt hình nhấn mạnh / thoát / đường chuyển động, hiệu ứng xuất hiện mới, hướng chuyển trang (Tùy chọn hiệu ứng) */
+.pp-obj.anim-appear { -webkit-animation: none; animation: none; }
+@-webkit-keyframes pp-wipeIn { from { -webkit-clip-path: inset(0 0 100% 0); } to { -webkit-clip-path: inset(0 0 0 0); } }
+@keyframes pp-wipeIn { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+.pp-obj.anim-wipeIn { -webkit-animation: pp-wipeIn .5s both; animation: pp-wipeIn .5s both; }
+/* Nhấn mạnh */
+@-webkit-keyframes pp-pulse { 0%, 100% { -webkit-transform: scale(1); } 50% { -webkit-transform: scale(1.05); } }
+@keyframes pp-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+.pp-obj.anim-pulse { -webkit-animation: pp-pulse .5s both; animation: pp-pulse .5s both; }
+@-webkit-keyframes pp-grow { from { -webkit-transform: scale(1); } to { -webkit-transform: scale(1.5); } }
+@keyframes pp-grow { from { transform: scale(1); } to { transform: scale(1.5); } }
+.pp-obj.anim-growShrink { -webkit-animation: pp-grow .5s both; animation: pp-grow .5s both; }
+@-webkit-keyframes pp-spinEmph { from { -webkit-transform: rotate(0); } to { -webkit-transform: rotate(360deg); } }
+@keyframes pp-spinEmph { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+.pp-obj.anim-spinEmph { -webkit-animation: pp-spinEmph .5s both; animation: pp-spinEmph .5s both; }
+@-webkit-keyframes pp-teeter { 0%, 100% { -webkit-transform: rotate(0); } 25% { -webkit-transform: rotate(4deg); } 75% { -webkit-transform: rotate(-4deg); } }
+@keyframes pp-teeter { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(4deg); } 75% { transform: rotate(-4deg); } }
+.pp-obj.anim-teeter { -webkit-animation: pp-teeter .5s both; animation: pp-teeter .5s both; }
+@-webkit-keyframes pp-blink { 0%, 49% { opacity: 1; } 50%, 99% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes pp-blink { 0%, 49% { opacity: 1; } 50%, 99% { opacity: 0; } 100% { opacity: 1; } }
+.pp-obj.anim-blink { -webkit-animation: pp-blink .5s both; animation: pp-blink .5s both; }
+/* Thoát */
+@-webkit-keyframes pp-fadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pp-fadeOut { from { opacity: 1; } to { opacity: 0; } }
+.pp-obj.anim-fadeOut { -webkit-animation: pp-fadeOut .5s both; animation: pp-fadeOut .5s both; }
+.pp-obj.anim-disappear { -webkit-animation: none; animation: none; }
+@-webkit-keyframes pp-flyOutLeft { from { -webkit-transform: translateX(0); opacity: 1; } to { -webkit-transform: translateX(-120%); opacity: 0; } }
+@keyframes pp-flyOutLeft { from { transform: translateX(0); opacity: 1; } to { transform: translateX(-120%); opacity: 0; } }
+.pp-obj.anim-flyOutLeft { -webkit-animation: pp-flyOutLeft .5s both; animation: pp-flyOutLeft .5s both; }
+@-webkit-keyframes pp-flyOutBottom { from { -webkit-transform: translateY(0); opacity: 1; } to { -webkit-transform: translateY(120%); opacity: 0; } }
+@keyframes pp-flyOutBottom { from { transform: translateY(0); opacity: 1; } to { transform: translateY(120%); opacity: 0; } }
+.pp-obj.anim-flyOutBottom { -webkit-animation: pp-flyOutBottom .5s both; animation: pp-flyOutBottom .5s both; }
+@-webkit-keyframes pp-zoomOut { from { -webkit-transform: scale(1); opacity: 1; } to { -webkit-transform: scale(.3); opacity: 0; } }
+@keyframes pp-zoomOut { from { transform: scale(1); opacity: 1; } to { transform: scale(.3); opacity: 0; } }
+.pp-obj.anim-zoomOut { -webkit-animation: pp-zoomOut .5s both; animation: pp-zoomOut .5s both; }
+/* Đường chuyển động: vòng tròn (đường thẳng dùng transition transform trong anim.js) */
+@-webkit-keyframes pp-pathCircle { 0% { -webkit-transform: translate(0,0); } 25% { -webkit-transform: translate(12%,12%); } 50% { -webkit-transform: translate(0,25%); } 75% { -webkit-transform: translate(-12%,12%); } 100% { -webkit-transform: translate(0,0); } }
+@keyframes pp-pathCircle { 0% { transform: translate(0,0); } 25% { transform: translate(12%,12%); } 50% { transform: translate(0,25%); } 75% { transform: translate(-12%,12%); } 100% { transform: translate(0,0); } }
+.pp-obj.anim-pathCircle { -webkit-animation: pp-pathCircle 1s linear both; animation: pp-pathCircle 1s linear both; }
+/* Tùy chọn hiệu ứng chuyển trang (hướng) */
+@-webkit-keyframes pp-push-r { from { -webkit-transform: translateX(-100%); } to { -webkit-transform: none; } }
+@keyframes pp-push-r { from { transform: translateX(-100%); } to { transform: none; } }
+@-webkit-keyframes pp-push-u { from { -webkit-transform: translateY(100%); } to { -webkit-transform: none; } }
+@keyframes pp-push-u { from { transform: translateY(100%); } to { transform: none; } }
+@-webkit-keyframes pp-push-d { from { -webkit-transform: translateY(-100%); } to { -webkit-transform: none; } }
+@keyframes pp-push-d { from { transform: translateY(-100%); } to { transform: none; } }
+.tr-push.tr-opt-r { -webkit-animation-name: pp-push-r; animation-name: pp-push-r; }
+.tr-push.tr-opt-u { -webkit-animation-name: pp-push-u; animation-name: pp-push-u; }
+.tr-push.tr-opt-d { -webkit-animation-name: pp-push-d; animation-name: pp-push-d; }
+@keyframes pp-wipe-r { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@keyframes pp-wipe-u { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes pp-wipe-d { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+.tr-wipe.tr-opt-r { animation-name: pp-wipe-r; } .tr-wipe.tr-opt-u { animation-name: pp-wipe-u; } .tr-wipe.tr-opt-d { animation-name: pp-wipe-d; }
+@keyframes pp-split-vert-out { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0); } }
+@keyframes pp-split-vert-in { from { clip-path: inset(0 0 0 0); opacity: .2; } to { clip-path: inset(0); opacity: 1; } }
+@keyframes pp-split-horz-out { from { clip-path: inset(50% 0 50% 0); } to { clip-path: inset(0); } }
+.tr-split.tr-opt-vert-out { animation-name: pp-split-vert-out; } .tr-split.tr-opt-vert-in { animation-name: pp-split-vert-in; } .tr-split.tr-opt-horz-out, .tr-split.tr-opt-horz-in { animation-name: pp-split-horz-out; }
+@keyframes pp-zoom-out { from { transform: scale(1.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.tr-zoom.tr-opt-out { animation-name: pp-zoom-out; }
+/* v0.2.0 — Excel: thẻ thực thể (Entity Card) */
+.entity-card .ec-table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.entity-card .ec-table td { padding: 5px 6px; border-bottom: 1px solid var(--border, #e1e1e1); vertical-align: middle; }
+.entity-card .ec-name { font-weight: 600; color: #107c41; white-space: nowrap; width: 34%; }
+.entity-card .ec-val { word-break: break-word; }
+.entity-card .ec-actions { text-align: right; margin-top: 6px; }
+/* v0.2.0 — A.I: ô "Tự động gửi & lấy câu trả lời" */
+.ai-webbar .ai-auto { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; margin-right: 6px; cursor: pointer; }

@@ -41,6 +41,9 @@ public class Bridge {
         if (u == null) return false;
         // v0.1.6: Word/Excel/PowerPoint files open in the native LibreOfficeKit editor (no WebView) unless the user chose the web engine
         boolean forceWeb = i.getBooleanExtra("forceWeb", false);
+        // v0.2.0: bảng tính > 6 MB mở thẳng bằng engine Web (engine Native rất chậm với tệp này — tồn đọng v0.1.9);
+        // tắt bằng cài đặt "largeSheetEngine": "native"
+        if (!forceWeb && isLargeSheet(u)) forceWeb = true;
         if (!forceWeb && nativeEngineWanted() && isOfficeName(nameOf(u))) {
             try { a.getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception ignored) {}
             NativeDocActivity.open(a, u, nameOf(u));
@@ -84,6 +87,22 @@ public class Bridge {
         InputStream in = a.getContentResolver().openInputStream(u);
         ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[65536]; int n;
         while ((n = in.read(buf)) > 0) bo.write(buf, 0, n); in.close(); return bo.toByteArray();
+    }
+    static final long LARGE_SHEET_BYTES = 6L * 1024 * 1024;
+    boolean isLargeSheet(Uri u) {
+        try { String s = loadSettings(); if (s != null && new JSONObject(s).optString("largeSheetEngine", "web").equals("native")) return false; } catch (Exception ignored) {}
+        String n = nameOf(u).toLowerCase();
+        if (!n.matches(".*\\.(xlsx|xlsm|xltx|xltm|xls|xlt|xlsb|ods|ots|csv)$")) return false;
+        return sizeOf(u) > LARGE_SHEET_BYTES;
+    }
+    long sizeOf(Uri u) {
+        try (Cursor c = a.getContentResolver().query(u, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getLong(0);
+        } catch (Exception ignored) {}
+        try (android.content.res.AssetFileDescriptor fd = a.getContentResolver().openAssetFileDescriptor(u, "r")) {
+            if (fd != null) return fd.getLength();
+        } catch (Exception ignored) {}
+        return -1;
     }
     String nameOf(Uri u) {
         try (Cursor c = a.getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
@@ -266,6 +285,9 @@ public class Bridge {
     }
     @JavascriptInterface public void openUrl(String url) { a.runOnUiThread(() -> { try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {} }); }
     // ---------------- v0.0.7: A.I web screen, clipboard, HTTP GET (updater listings), download + install update APK
+    // v0.2.0: A.I "không đăng nhập" — WebView ẩn tự gửi câu hỏi lên trang chat, trả {ok,state,text} qua __oosCb (xem AiWebAsk.java)
+    AiWebAsk aiAsk;
+    @JavascriptInterface public void aiWebAsk(String json, String id) { a.runOnUiThread(() -> { if (aiAsk == null) aiAsk = new AiWebAsk(a); aiAsk.ask(id, json); }); }
     @JavascriptInterface public void aiWeb(String url, String title) {
         a.runOnUiThread(() -> { try { Intent i = new Intent(a, AiWebActivity.class); i.putExtra("url", url); i.putExtra("title", title); a.startActivityForResult(i, MainActivity.REQ_AIWEB); } catch (Exception e) { android.util.Log.e("OOS", "aiWeb", e); } });
     }

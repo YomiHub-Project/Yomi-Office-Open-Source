@@ -1,4 +1,4 @@
-// Word ribbon: Home, Insert, Draw, Design, Layout, References, Mailings, Review, View, Help (+ contextual Table/Picture)
+// Word ribbon: Home, Insert, Draw, Design, Layout, References, Mailings, Review, View, Help (+ contextual Table Design/Layout & Header/Footer)
 import { h, ic } from '../core/util.js';
 import { toast, showMenu, colorPicker, dialog, promptDlg } from '../core/ui.js';
 import { settings } from '../core/store.js';
@@ -13,6 +13,13 @@ const st = d => d.queryState();
 
 export function ribbonDef(doc) {
   const tabs = [homeTab(doc), insertTab(doc), drawTab(doc, doc._ink || (doc._ink = makeInk(doc))), designTab(doc), layoutTab(doc), referencesTab(doc), mailingsTab(doc), reviewTab(doc), viewTab(doc), developerTab(doc), helpTab(doc, 'word')];
+  if (W.currentCell()) {
+    tabs.push(tableDesignTab(doc));
+    tabs.push(tableLayoutTab(doc));
+  }
+  if (doc._hfEdit) {
+    tabs.push(headerFooterTab(doc));
+  }
   return { tabs };
 }
 function makeInk(doc) {
@@ -20,7 +27,6 @@ function makeInk(doc) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'wd-ink');
   doc.sheet.appendChild(svg); doc._inkSvg = svg; doc.wordInk = doc.wordInk || [];
   const catch_ = h('div.wd-inkcatch'); catch_.style.display = 'none'; doc.sheet.appendChild(catch_);
-  const { InkTool, renderInk } = window.__inkLib || {};
   const render = () => { import('../core/ink.js').then(m => { m.renderInk(svg, doc.wordInk, 1); }); };
   doc.renderInk = render; doc.clearInk = () => { W.withUndo(doc, 'Xóa nét vẽ', () => { doc.wordInk = []; render(); }); };
   let tool = null;
@@ -80,7 +86,10 @@ function homeTab(d) {
         ] }
       ] }
     ] },
-    { label: 'Kiểu', items: [{ type: 'gallery', width: 360, items: () => W.stylesGallery(d), more: () => W.STYLES.map(s => ({ label: s[1], run: () => W.applyStyle(d, s[0]) })) }] },
+    { label: 'Kiểu', launcher: () => W.stylesPane(d, W.STYLES, W.applyStyle, W.clearFormat), items: [
+      { type: 'gallery', width: 320, items: () => W.stylesGallery(d), more: () => W.STYLES.map(s => ({ label: s[1], run: () => W.applyStyle(d, s[0]) })).concat([{ sep: true }, { label: 'Ngăn Quản lý Kiểu…', icon: 'palette', run: () => W.stylesPane(d, W.STYLES, W.applyStyle, W.clearFormat) }]) },
+      { type: 'btn', label: 'Quản lý Kiểu', icon: 'palette', title: 'Mở ngăn Quản lý Kiểu (Styles Pane)', run: () => W.stylesPane(d, W.STYLES, W.applyStyle, W.clearFormat) }
+    ] },
     { label: 'Chỉnh sửa', items: [
       { type: 'col', items: [{ type: 'btn', label: 'Tìm', icon: 'search', sc: 'Ctrl+F', run: () => W.findDialog(d) }, { type: 'btn', label: 'Thay thế', icon: 'replace', sc: 'Ctrl+H', run: () => W.findDialog(d, true) }, { type: 'btn', label: 'Chọn tất cả', icon: 'box-select', run: () => { d.body.focus(); document.execCommand('selectAll'); } }] }
     ] },
@@ -112,12 +121,16 @@ function insertTab(d) {
         { label: 'Khối trích dẫn (Quote Card)', icon: 'quote', run: () => import('../core/suites.js').then(m => m.insertCraftCard(d, 'quote')) }
       ] }
     ] },
-    { label: 'Liên kết', items: [{ type: 'big', label: 'Liên kết', icon: 'link', sc: 'Ctrl+K', run: () => W.linkDialog(d) }, { type: 'big', label: 'Dấu trang', icon: 'bookmark', run: () => bookmark(d) }] },
+    { label: 'Liên kết', items: [
+      { type: 'big', label: 'Liên kết', icon: 'link', sc: 'Ctrl+K', run: () => W.linkDialog(d) },
+      { type: 'big', label: 'Dấu trang', icon: 'bookmark', run: () => bookmark(d) },
+      { type: 'big', label: 'Tham chiếu chéo', icon: 'external-link', title: 'Chèn tham chiếu chéo tới Đầu đề, Dấu trang, Hình, Bảng', run: () => W.crossRefDialog(d) }
+    ] },
     { label: 'Chú thích', items: [{ type: 'big', label: 'Chú thích', icon: 'message-square-plus', run: () => W.addComment(d) }] },
     { label: 'Đầu trang & Chân trang', items: [
-      { type: 'drop', big: true, label: 'Đầu trang', icon: 'panel-top', menu: () => [{ label: 'Nhập đầu trang…', run: () => headerFooter(d, 'header') }] },
-      { type: 'drop', big: true, label: 'Chân trang', icon: 'panel-bottom', menu: () => [{ label: 'Nhập chân trang…', run: () => headerFooter(d, 'footer') }, { label: 'Số trang', run: () => W.insertField(d, 'page') }] },
-      { type: 'drop', big: true, label: 'Số trang', icon: 'hash', menu: () => [{ label: 'Chèn số trang hiện tại', run: () => W.insertField(d, 'page') }] }
+      { type: 'drop', big: true, label: 'Đầu trang', icon: 'panel-top', menu: () => [{ label: 'Sửa Đầu trang…', run: () => W.enterHfEdit(d, 'header') }, { label: 'Trang đầu khác biệt', checked: !!(d.hf && d.hf.differentFirst) || undefined, run: () => W.setHfOption(d, 'differentFirst', !(d.hf && d.hf.differentFirst)) }] },
+      { type: 'drop', big: true, label: 'Chân trang', icon: 'panel-bottom', menu: () => [{ label: 'Sửa Chân trang…', run: () => W.enterHfEdit(d, 'footer') }, { label: 'Chèn số trang', run: () => W.setHfText(d, 'footer', 'default', 'Trang {PAGE} / {NUMPAGES}') }] },
+      { type: 'drop', big: true, label: 'Số trang', icon: 'hash', menu: () => [{ label: 'Chèn số trang vào Chân trang', run: () => W.setHfText(d, 'footer', 'default', 'Trang {PAGE} / {NUMPAGES}') }, { label: 'Chèn số trang tại con trỏ', run: () => W.insertField(d, 'page') }] }
     ] },
     { label: 'Văn bản', items: [
       { type: 'big', label: 'Hộp văn bản', icon: 'square-dashed-bottom-code', run: () => W.insertHtml(d, '<div class="wd-textbox" style="border:1px solid #bbb;padding:8px;margin:8px 0;display:inline-block;min-width:200px">Nội dung hộp văn bản</div>') },
@@ -134,17 +147,17 @@ function insertTab(d) {
 }
 function quickTable(r, c) { let h = '<table class="wd-table"><tbody>'; for (let i = 0; i < r; i++) { h += '<tr>'; for (let j = 0; j < c; j++) h += (i === 0 ? '<th><br></th>' : '<td><br></td>'); h += '</tr>'; } return h + '</tbody></table><p><br></p>'; }
 function insertShape(d, shape) { import('../core/shapes.js').then(m => { const svg = m.shapeSvg(shape, 160, 100, '#4472c4', '#2f528f', 1.5); W.insertHtml(d, '<span class="wd-shape" contenteditable="false" style="display:inline-block;width:160px;height:100px;vertical-align:middle">' + svg + '</span>&nbsp;'); }); }
-function insertChartImg(d) { import('../excel/charts.js').then(m => { const data = { cats: ['Quý 1', 'Quý 2', 'Quý 3', 'Quý 4'], series: [{ name: 'Doanh thu', values: [120, 150, 138, 170] }] }; const div = document.createElement('div'); const svg = m.renderChart(div, data, { kind: 'column', w: 480, h: 300, title: 'Biểu đồ' }); W.insertHtml(d, '<span class="wd-chart" contenteditable="false" style="display:block;max-width:480px">' + div.innerHTML + '</span><p><br></p>'); }); }
+function insertChartImg(d) { import('../excel/charts.js').then(m => { const data = { cats: ['Quý 1', 'Quý 2', 'Quý 3', 'Quý 4'], series: [{ name: 'Doanh thu', values: [120, 150, 138, 170] }] }; const div = document.createElement('div'); m.renderChart(div, data, { kind: 'column', w: 480, h: 300, title: 'Biểu đồ' }); W.insertHtml(d, '<span class="wd-chart" contenteditable="false" style="display:block;max-width:480px">' + div.innerHTML + '</span><p><br></p>'); }); }
 function bookmark(d) { promptDlg('Tên dấu trang:', '', 'Dấu trang').then(v => { if (v) W.insertHtml(d, '<a id="' + v.replace(/\s/g, '_') + '" class="wd-bookmark"></a>'); }); }
-function headerFooter(d, which) { promptDlg('Nội dung ' + (which === 'header' ? 'đầu trang' : 'chân trang') + ':', d['_' + which] || '', which === 'header' ? 'Đầu trang' : 'Chân trang').then(v => { if (v == null) return; d['_' + which] = v; d.markDirty(); toast('Đã đặt ' + (which === 'header' ? 'đầu trang' : 'chân trang') + ' — hiển thị khi in'); }); }
 function insertWordArt(d) { promptDlg('Văn bản nghệ thuật:', 'Văn bản', 'WordArt').then(v => { if (v) W.insertHtml(d, '<span class="wd-wordart" style="font-size:36px;font-weight:bold;color:#4472c4;text-shadow:2px 2px 3px rgba(0,0,0,.3)">' + (v || '') + '</span>'); }); }
-function dropCap(d) { const b = W.selectedBlocks ? d : d; W.withUndo(d, 'Chữ hoa đầu đoạn', () => { const bl = (W.currentBlock ? null : null); const block = window.getSelection().anchorNode; let p = block; if (p && p.nodeType === 3) p = p.parentElement; while (p && !/^P$/.test(p.tagName)) p = p.parentElement; if (p && p.textContent) { const first = p.textContent[0]; p.innerHTML = '<span class="wd-dropcap">' + first + '</span>' + p.innerHTML.replace(first, ''); } }); }
+function dropCap(d) { W.withUndo(d, 'Chữ hoa đầu đoạn', () => { const block = window.getSelection().anchorNode; let p = block; if (p && p.nodeType === 3) p = p.parentElement; while (p && !/^P$/.test(p.tagName)) p = p.parentElement; if (p && p.textContent) { const first = p.textContent[0]; p.innerHTML = '<span class="wd-dropcap">' + first + '</span>' + p.innerHTML.replace(first, ''); } }); }
 
 function designTab(d) {
   const THEMES = [['Office', 'Calibri', '#4472c4'], ['Liquid Glass', 'Segoe UI', '#0f6cbd'], ['VISICONS', 'Times New Roman', '#1f3864'], ['Trang nhã', 'Garamond', '#7030a0'], ['Hiện đại', 'Century Gothic', '#2e75b5'], ['Tối giản', 'Arial', '#404040']];
   return { id: 'design', label: 'Thiết kế', en: 'Design', groups: [
     { label: 'Định dạng Tài liệu', items: [
-      { type: 'gallery', width: 300, items: () => THEMES.map(t => ({ title: t[0], preview: () => h('div.theme-prev', { style: { fontFamily: t[1] } }, h('div', { style: { color: t[2], fontWeight: 'bold', fontSize: '13px' } }, 'Aa'), h('div', { style: { fontSize: '8px', color: '#666' } }, t[0])), run: () => applyDocTheme(d, t) })) },
+      { type: 'gallery', width: 260, items: () => W.STYLE_SETS.map(s => ({ title: s.name, active: () => d._styleSet === s.id, preview: () => h('div.theme-prev', { style: { fontFamily: s.font } }, h('div', { style: { color: s.accent, fontWeight: 'bold', fontSize: '13px' } }, 'Aa'), h('div', { style: { fontSize: '8px', color: '#666' } }, s.name.split(' ')[0])), run: () => W.applyStyleSet(d, s.id) })), more: () => W.STYLE_SETS.map(s => ({ label: s.name, swatch: s.accent, checked: d._styleSet === s.id || undefined, run: () => W.applyStyleSet(d, s.id) })) },
+      { type: 'drop', big: true, label: 'Bộ kiểu', icon: 'swatch-book', title: 'Áp dụng bộ kiểu tài liệu (Style Sets)', menu: () => W.STYLE_SETS.map(s => ({ label: s.name, swatch: s.accent, checked: d._styleSet === s.id || undefined, run: () => W.applyStyleSet(d, s.id) })) },
       { type: 'drop', big: true, label: 'Màu', icon: 'palette', menu: () => THEMES.map(t => ({ label: t[0], swatch: t[2], run: () => applyDocTheme(d, t) })) },
       { type: 'drop', big: true, label: 'Phông chữ', icon: 'type', menu: () => W.FONTS.slice(0, 14).map(f => ({ label: f, style: 'font-family:' + f, run: () => { d.body.style.fontFamily = f; d.markDirty(); } })) },
       { type: 'drop', big: true, label: 'Giãn dòng Đoạn', icon: 'rows-3', menu: () => [['1', '1,0'], ['1.15', '1,15'], ['1.5', '1,5'], ['2', '2,0']].map(x => ({ label: x[1], run: () => { d.body.style.lineHeight = x[0]; d.markDirty(); } })) }
@@ -167,26 +180,41 @@ function layoutTab(d) {
       { type: 'drop', big: true, label: 'Hướng', icon: 'rectangle-vertical', menu: () => [['portrait', 'Dọc'], ['landscape', 'Ngang']].map(x => ({ label: x[1], checked: d.orientation === x[0] || undefined, run: () => W.setPageQuick(d, 'orientation', x[0]) })) },
       { type: 'drop', big: true, label: 'Khổ giấy', icon: 'file', menu: () => ['A4', 'A3', 'A5', 'Letter', 'Legal'].map(x => ({ label: x, checked: d.pageSize === x || undefined, run: () => W.setPageQuick(d, 'pageSize', x) })) },
       { type: 'drop', big: true, label: 'Cột', icon: 'columns-3', menu: () => [[1, 'Một'], [2, 'Hai'], [3, 'Ba']].map(x => ({ label: x[1], run: () => W.columns(d, x[0]) })) },
-      { type: 'drop', big: true, label: 'Ngắt', icon: 'separator-horizontal', menu: () => [{ label: 'Ngắt trang', desc: 'Bắt đầu trang mới tại vị trí con trỏ (Ctrl+Enter)', run: () => W.insertPageBreak(d) }, { label: 'Trang trống', run: () => W.insertPageBreak(d, true) }, { label: 'Ngắt cột', run: () => W.insertHtml(d, '<span style="break-after:column"></span>') }, '-', { label: 'Đi tới trang…', run: () => W.gotoPageDialog(d) }, { label: 'Xóa tất cả ngắt trang', run: () => W.withUndo(d, 'Xóa ngắt trang', () => Array.prototype.slice.call(d.body.querySelectorAll('.wd-pagebreak')).forEach(x => x.parentNode.removeChild(x))) }] }
+      { type: 'drop', big: true, label: 'Ngắt', icon: 'separator-horizontal', menu: () => [{ label: 'Ngắt trang', desc: 'Bắt đầu trang mới tại vị trí con trỏ (Ctrl+Enter)', run: () => W.insertPageBreak(d) }, { label: 'Trang trống', run: () => W.insertPageBreak(d, true) }, { label: 'Ngắt phần (Trang tiếp theo)', desc: 'Chia phần để đặt Đầu/Chân trang riêng', run: () => W.insertSectionBreak(d) }, { label: 'Ngắt cột', run: () => W.insertHtml(d, '<span style="break-after:column"></span>') }, '-', { label: 'Đi tới trang…', run: () => W.gotoPageDialog(d) }, { label: 'Xóa tất cả ngắt trang', run: () => W.withUndo(d, 'Xóa ngắt trang', () => Array.prototype.slice.call(d.body.querySelectorAll('.wd-pagebreak')).forEach(x => x.parentNode.removeChild(x))) }] }
     ] },
-    { label: 'Đoạn văn', items: [
+    { label: 'Đoạn văn', launcher: () => W.paragraphDialog(d), items: [
+      { type: 'col', items: [
+        { type: 'custom', label: '', title: 'Thụt lề trái (cm)', render: (app, rb) => W.renderSpinboxItem(d, rb, { label: 'Lề trái:', unit: 'cm', step: 0.2, min: -5, max: 20, title: 'Thụt lề trái (cm)', get: x => W.getIndentCm(x, 'left'), set: (x, v) => W.setIndentCm(x, 'left', v) }) },
+        { type: 'custom', label: '', title: 'Thụt lề phải (cm)', render: (app, rb) => W.renderSpinboxItem(d, rb, { label: 'Lề phải:', unit: 'cm', step: 0.2, min: -5, max: 20, title: 'Thụt lề phải (cm)', get: x => W.getIndentCm(x, 'right'), set: (x, v) => W.setIndentCm(x, 'right', v) }) }
+      ] },
+      { type: 'col', items: [
+        { type: 'custom', label: '', title: 'Giãn cách trước (pt)', render: (app, rb) => W.renderSpinboxItem(d, rb, { label: 'Trước:', unit: 'pt', step: 2, min: 0, max: 500, title: 'Giãn cách trước đoạn (pt)', get: x => W.getSpacingPt(x, 'before'), set: (x, v) => W.setSpacingPt(x, 'before', v) }) },
+        { type: 'custom', label: '', title: 'Giãn cách sau (pt)', render: (app, rb) => W.renderSpinboxItem(d, rb, { label: 'Sau:', unit: 'pt', step: 2, min: 0, max: 500, title: 'Giãn cách sau đoạn (pt)', get: x => W.getSpacingPt(x, 'after'), set: (x, v) => W.setSpacingPt(x, 'after', v) }) }
+      ] },
       { type: 'col', items: [{ type: 'btn', label: 'Thụt lề trái +', icon: 'indent-increase', run: () => W.indent(d) }, { type: 'btn', label: 'Thụt lề trái −', icon: 'indent-decrease', run: () => W.outdent(d) }] },
       { type: 'col', items: [{ type: 'btn', label: 'Cách trước +6pt', icon: 'arrow-up', run: () => W.spaceBefore(d, 6) }, { type: 'btn', label: 'Cách sau +6pt', icon: 'arrow-down', run: () => W.spaceAfter(d, 6) }] }
     ] },
     { label: 'Sắp xếp', items: [
       { type: 'drop', big: true, label: 'Vị trí ảnh', icon: 'layout-template', menu: () => [{ label: 'Căn trái', run: () => floatImg(d, 'left') }, { label: 'Căn giữa', run: () => floatImg(d, 'center') }, { label: 'Căn phải', run: () => floatImg(d, 'right') }, { label: 'Nội tuyến (inline)', run: () => floatImg(d, 'none') }] },
-      { type: 'drop', big: true, label: 'Ngắt chữ quanh ảnh', icon: 'wrap-text', menu: () => [{ label: 'Vuông (chữ bao quanh)', run: () => wrapImg(d, 'left') }, { label: 'Trên dưới', run: () => wrapImg(d, 'none') }] }
+      { type: 'drop', big: true, label: 'Ngắt chữ quanh ảnh', icon: 'wrap-text', menu: () => [{ label: 'Vuông (chữ bao quanh)', run: () => wrapImg(d, 'left') }, { label: 'Trên dưới', run: () => wrapImg(d, 'none') }] },
+      { type: 'drop', big: true, label: 'Căn chỉnh', icon: 'align-center-horizontal', title: 'Căn chỉnh đối tượng trên trang', menu: () => [['left', 'Căn trái'], ['center', 'Căn giữa ngang'], ['right', 'Căn phải'], ['top', 'Căn trên'], ['middle', 'Căn giữa dọc'], ['bottom', 'Căn dưới']].map(a => ({ label: a[1], run: () => W.alignObject(d, a[0]) })) },
+      { type: 'drop', big: true, label: 'Xoay', icon: 'rotate-cw', title: 'Xoay / Lật đối tượng', menu: () => [{ label: 'Xoay phải 90°', run: () => W.rotateObject(d, 'cw90') }, { label: 'Xoay trái 90°', run: () => W.rotateObject(d, 'ccw90') }, { label: 'Lật ngang', run: () => W.rotateObject(d, 'flipH') }, { label: 'Lật dọc', run: () => W.rotateObject(d, 'flipV') }, { label: 'Đặt lại góc', run: () => W.rotateObject(d, 'reset') }] },
+      { type: 'col', items: [
+        { type: 'btn', label: 'Nhóm', icon: 'group', title: 'Nhóm các đối tượng đang chọn', run: () => W.groupObjects(d) },
+        { type: 'btn', label: 'Rã nhóm', icon: 'ungroup', title: 'Rã nhóm đối tượng', run: () => W.ungroupObjects(d) },
+        { type: 'btn', label: 'Đưa lên trước', icon: 'bring-to-front', title: 'Đưa đối tượng lên trước', run: () => W.orderObject(d, 1) }
+      ] }
     ] }
   ] };
 }
-function floatImg(d, how) { const img = d._selImg; if (!img) return toast('Chọn một ảnh trước', 'err'); W.withUndo(d, 'Vị trí ảnh', () => { img.style.float = ''; img.style.display = ''; img.style.margin = ''; if (how === 'center') { img.style.display = 'block'; img.style.margin = '8px auto'; } else if (how === 'left') { img.style.float = 'left'; img.style.margin = '4px 12px 4px 0'; } else if (how === 'right') { img.style.float = 'right'; img.style.margin = '4px 0 4px 12px'; } }); }
+function floatImg(d, how) { const img = d._selImg || d._selObj; if (!img) return toast('Chọn một ảnh trước', 'err'); W.withUndo(d, 'Vị trí ảnh', () => { img.style.float = ''; img.style.display = ''; img.style.margin = ''; if (how === 'center') { img.style.display = 'block'; img.style.margin = '8px auto'; } else if (how === 'left') { img.style.float = 'left'; img.style.margin = '4px 12px 4px 0'; } else if (how === 'right') { img.style.float = 'right'; img.style.margin = '4px 0 4px 12px'; } }); }
 function wrapImg(d, side) { floatImg(d, side === 'left' ? 'left' : 'none'); }
 
 function referencesTab(d) {
   return { id: 'references', label: 'Tham chiếu', en: 'References', groups: [
     { label: 'Mục lục', items: [
       { type: 'drop', big: true, label: 'Mục lục', icon: 'list-tree', menu: () => [{ label: 'Mục lục tự động', run: () => W.insertTOC(d) }, { label: 'Cập nhật mục lục', run: () => { const toc = d.body.querySelector('.wd-toc'); if (toc) toc.remove(); W.insertTOC(d); } }, { label: 'Xóa mục lục', run: () => { const toc = d.body.querySelector('.wd-toc'); if (toc) { toc.remove(); d.markDirty(); } } }] },
-      { type: 'big', label: 'Cập nhật', icon: 'refresh-cw', run: () => { const toc = d.body.querySelector('.wd-toc'); if (toc) { toc.remove(); W.insertTOC(d); } else toast('Chưa có mục lục'); } }
+      { type: 'big', label: 'Cập nhật', icon: 'refresh-cw', run: () => { const toc = d.body.querySelector('.wd-toc'); if (toc) { toc.remove(); W.insertTOC(d); } W.updateAllTables(d); } }
     ] },
     { label: 'Chú thích cuối trang', items: [
       { type: 'big', label: 'Chèn chú thích chân', icon: 'footprints', run: () => footnote(d) },
@@ -196,32 +224,48 @@ function referencesTab(d) {
       { type: 'drop', big: true, label: 'Chèn trích dẫn', icon: 'quote', menu: () => [{ label: 'Thêm nguồn mới…', run: () => citation(d) }] },
       { type: 'big', label: 'Thư mục', icon: 'library', run: () => W.insertHtml(d, '<h2>Tài liệu tham khảo</h2><p>[1] Tác giả, <i>Tiêu đề</i>, Nhà xuất bản, Năm.</p>') }
     ] },
-    { label: 'Chú thích ảnh', items: [{ type: 'big', label: 'Chèn chú thích', icon: 'captions', run: () => caption(d) }] },
+    { label: 'Chú thích ảnh', items: [
+      { type: 'big', label: 'Chèn chú thích', icon: 'captions', run: () => W.insertCaptionDialog(d) },
+      { type: 'drop', big: true, label: 'Danh mục Hình/Bảng', icon: 'list-ordered', title: 'Chèn Danh mục Hình ảnh / Bảng biểu', menu: () => [{ label: 'Danh mục Hình ảnh', run: () => W.insertListOfFigures(d, 'Hình') }, { label: 'Danh mục Bảng biểu', run: () => W.insertListOfFigures(d, 'Bảng') }, { sep: true }, { label: 'Cập nhật danh mục', run: () => W.updateAllTables(d) }] },
+      { type: 'big', label: 'Tham chiếu chéo', icon: 'link', title: 'Chèn tham chiếu chéo tới Đầu đề, Dấu trang, Hình, Bảng', run: () => W.crossRefDialog(d) }
+    ] },
     { label: 'Chỉ mục', items: [{ type: 'big', label: 'Đánh dấu mục', icon: 'bookmark-plus', run: () => bookmark(d) }] }
   ] };
 }
 function footnote(d, end) { const n = (d._footnotes = (d._footnotes || 0) + 1); promptDlg('Nội dung chú thích ' + n + ':', '', 'Chú thích chân trang').then(v => { if (v == null) return; W.insertHtml(d, '<sup class="wd-fnref">[' + n + ']</sup>'); const note = h('div.wd-footnote', '[' + n + '] ' + v); d.body.appendChild(note); d.markDirty(); }); }
 function citation(d) { formDlg('Thêm nguồn', [{ key: 'author', label: 'Tác giả' }, { key: 'title', label: 'Tiêu đề' }, { key: 'year', label: 'Năm' }]).then(v => { if (v) W.insertText(d, ' (' + v.author + ', ' + v.year + ')'); }); }
-function caption(d) { promptDlg('Chú thích (Hình/Bảng):', 'Hình 1: ', 'Chú thích').then(v => { if (v) W.insertHtml(d, '<p class="wd-caption" style="text-align:center;font-size:10pt;color:#555"><i>' + (v || '') + '</i></p>'); }); }
 
 function mailingsTab(d) {
   return { id: 'mailings', label: 'Thư tín', en: 'Mailings', groups: [
     { label: 'Tạo', items: [{ type: 'big', label: 'Phong bì', icon: 'mail', run: () => envelope(d) }, { type: 'big', label: 'Nhãn', icon: 'tag', run: () => labels(d) }] },
     { label: 'Bắt đầu Trộn Thư', items: [
       { type: 'drop', big: true, label: 'Bắt đầu Trộn Thư', icon: 'mails', menu: () => [{ label: 'Thư (Letters)', run: () => toast('Trộn thư: dùng các trường «Tên», «Địa chỉ» rồi Hoàn tất & Trộn') }, { label: 'Thư điện tử', run: () => toast('Soạn mẫu rồi dùng Hoàn tất & Trộn') }, { label: 'Nhãn', run: () => labels(d) }] },
-      { type: 'big', label: 'Chọn người nhận', icon: 'users', run: () => mergeRecipients(d) }
+      { type: 'big', label: 'Chọn người nhận', icon: 'users', run: () => mergeRecipients(d) },
+      { type: 'big', label: 'Sửa người nhận', icon: 'list-checks', title: 'Chỉnh sửa, lọc, sắp xếp danh sách người nhận', run: () => W.editRecipientsDialog(d) }
     ] },
     { label: 'Viết & Chèn Trường', items: [
-      { type: 'drop', big: true, label: 'Chèn Trường Trộn', icon: 'braces', menu: () => (d._mergeFields || ['Tên', 'Địa chỉ', 'Điện thoại', 'Email']).map(f => ({ label: f, run: () => W.insertHtml(d, '<span class="wd-mergefield">«' + f + '»</span>') })) },
-      { type: 'big', label: 'Dòng Chào hỏi', icon: 'hand', run: () => W.insertHtml(d, '<p>Kính gửi <span class="wd-mergefield">«Tên»</span>,</p>') }
+      { type: 'drop', big: true, label: 'Chèn Trường Trộn', icon: 'braces', menu: () => (d._mergeFields || ['Tên', 'Địa chỉ', 'Điện thoại', 'Email']).map(f => ({ label: f, run: () => W.insertHtml(d, '<span class="wd-mergefield" data-mf="' + f + '">«' + f + '»</span>') })) },
+      { type: 'big', label: 'Dòng Chào hỏi', icon: 'hand', run: () => W.insertHtml(d, '<p>Kính gửi <span class="wd-mergefield" data-mf="Tên">«Tên»</span>,</p>') },
+      { type: 'btn', label: 'Tô sáng trường', icon: 'highlighter', title: 'Tô sáng các trường trộn thư', active: () => !!d._mergeHighlight, run: () => W.toggleMergeHighlight(d) }
     ] },
-    { label: 'Hoàn tất', items: [{ type: 'big', label: 'Hoàn tất & Trộn', icon: 'merge', run: () => mergeFinish(d) }] }
+    { label: 'Xem trước kết quả', items: [
+      { type: 'big', label: 'Xem trước kết quả', icon: 'eye', title: 'Xem trước dữ liệu thật trên mẫu thư', active: () => !!d._mergePreview, run: () => W.toggleMergePreview(d) },
+      { type: 'col', items: [
+        { type: 'row', items: [
+          { type: 'btn', icon: 'chevrons-left', title: 'Bản ghi đầu tiên', run: () => W.mergeRecordNav(d, 'first') },
+          { type: 'btn', icon: 'chevron-left', title: 'Bản ghi trước', run: () => W.mergeRecordNav(d, 'prev') },
+          { type: 'btn', icon: 'chevron-right', title: 'Bản ghi tiếp theo', run: () => W.mergeRecordNav(d, 'next') },
+          { type: 'btn', icon: 'chevrons-right', title: 'Bản ghi cuối cùng', run: () => W.mergeRecordNav(d, 'last') }
+        ] },
+        { type: 'btn', label: 'Tìm người nhận', icon: 'search', title: 'Tìm trong danh sách người nhận', run: () => W.findRecipientDialog(d) }
+      ] }
+    ] },
+    { label: 'Hoàn tất', items: [{ type: 'big', label: 'Hoàn tất & Trộn', icon: 'merge', run: () => W.mergeFinishFiltered(d) }] }
   ] };
 }
 function envelope(d) { toast('Phong bì: chọn khổ giấy nhỏ ở Bố cục > Khổ giấy rồi nhập địa chỉ'); }
 function labels(d) { W.insertTableDialog(d); }
-function mergeRecipients(d) { promptDlg('Dán dữ liệu người nhận (mỗi dòng một người, các cột cách nhau bằng Tab; dòng đầu là tên trường):', '', 'Người nhận trộn thư', { multiline: true, rows: 8 }).then(v => { if (!v) return; const lines = v.trim().split('\n'); d._mergeFields = lines[0].split('\t'); d._mergeData = lines.slice(1).map(l => { const cells = l.split('\t'); const o = {}; d._mergeFields.forEach((f, i) => o[f] = cells[i] || ''); return o; }); toast('Đã nạp ' + d._mergeData.length + ' người nhận, ' + d._mergeFields.length + ' trường'); d.refreshUi(); }); }
-function mergeFinish(d) { if (!d._mergeData || !d._mergeData.length) return toast('Chọn người nhận và chèn trường trộn trước', 'err'); const tmpl = d.body.innerHTML; let out = ''; d._mergeData.forEach((row, i) => { let h = tmpl; d._mergeFields.forEach(f => { h = h.split('«' + f + '»').join(esc(row[f] || '')); }); h = h.replace(/<span class="wd-mergefield">([^<]*)<\/span>/g, '$1'); out += h + (i < d._mergeData.length - 1 ? '<div class="wd-pagebreak"></div>' : ''); }); W.withUndo(d, 'Trộn thư', () => { d.body.innerHTML = out; }); toast('Đã trộn ' + d._mergeData.length + ' thư', 'ok'); }
+function mergeRecipients(d) { promptDlg('Dán dữ liệu người nhận (mỗi dòng một người, các cột cách nhau bằng Tab; dòng đầu là tên trường):', '', 'Người nhận trộn thư', { multiline: true, rows: 8 }).then(v => { if (!v) return; const lines = v.trim().split('\n'); d._mergeFields = lines[0].split('\t'); d._mergeData = lines.slice(1).map(l => { const cells = l.split('\t'); const o = { _selected: true }; d._mergeFields.forEach((f, i) => o[f] = cells[i] || ''); return o; }); toast('Đã nạp ' + d._mergeData.length + ' người nhận, ' + d._mergeFields.length + ' trường'); d.refreshUi(); }); }
 
 function reviewTab(d) {
   return { id: 'review', label: 'Xem lại', en: 'Review', groups: [
@@ -237,12 +281,29 @@ function reviewTab(d) {
       { type: 'big', label: 'Chuyển mã', icon: 'replace-all', title: 'Chuyển TCVN3 (.VnTime) / VNI → Unicode', run: () => import('../core/fonts.js').then(async F => { const mode = await F.convertDialog(); if (!mode) return; d.exec('Chuyển mã', () => { const n = F.convertWordLegacy(d, mode); toast(n ? 'Đã chuyển mã ' + n + ' đoạn văn bản sang Unicode' : 'Không tìm thấy văn bản mã cũ (TCVN3/VNI)', n ? 'ok' : null); }); }) }] },
     { label: 'Chú thích', items: [
       { type: 'big', label: 'Chú thích Mới', icon: 'message-square-plus', run: () => W.addComment(d) },
-      { type: 'col', items: [{ type: 'btn', label: 'Xóa', icon: 'message-square-x', run: () => { const sel = window.getSelection(); let n = sel.anchorNode; if (n && n.nodeType === 3) n = n.parentElement; const c = n && n.closest('.wd-comment'); if (c) { const cid = c.dataset.cid; d.comments = d.comments.filter(x => x.id !== cid); const p = c.parentNode; while (c.firstChild) p.insertBefore(c.firstChild, c); p.removeChild(c); d.markDirty(); } } }, { type: 'btn', label: 'Hiển thị', icon: 'messages-square', run: () => W.commentsPane(d) }] }
+      { type: 'col', items: [
+        { type: 'btn', label: 'Trước', icon: 'arrow-left', title: 'Bình luận trước', run: () => W.navComment(d, -1) },
+        { type: 'btn', label: 'Tiếp', icon: 'arrow-right', title: 'Bình luận tiếp theo', run: () => W.navComment(d, 1) }
+      ] },
+      { type: 'col', items: [
+        { type: 'btn', label: 'Xóa', icon: 'message-square-x', run: () => { const sel = window.getSelection(); let n = sel.anchorNode; if (n && n.nodeType === 3) n = n.parentElement; const c = n && n.closest('.wd-comment'); if (c) { const cid = c.dataset.cid; d.comments = d.comments.filter(x => x.id !== cid); const p = c.parentNode; while (c.firstChild) p.insertBefore(c.firstChild, c); p.removeChild(c); d.markDirty(); } } },
+        { type: 'btn', label: 'Hiển thị', icon: 'messages-square', run: () => W.commentsPane(d) }
+      ] }
     ] },
     { label: 'Theo dõi', items: [
       { type: 'big', label: 'Theo dõi Thay đổi', icon: 'git-compare', sc: 'Ctrl+Shift+E', active: () => d.trackChanges, run: () => W.toggleTrack(d) },
-      { type: 'col', items: [{ type: 'btn', label: 'Chấp nhận tất cả', icon: 'check', run: () => W.acceptChanges(d, true) }, { type: 'btn', label: 'Từ chối tất cả', icon: 'x', run: () => W.rejectChanges(d) }] }
+      { type: 'drop', big: true, label: 'Hiển thị đánh dấu', icon: 'eye', title: 'Chế độ hiển thị thay đổi: Simple / All / No Markup / Original', menu: () => [['all', 'Tất cả đánh dấu (All Markup)'], ['simple', 'Đánh dấu đơn giản (Simple Markup)'], ['none', 'Không đánh dấu (No Markup)'], ['original', 'Bản gốc (Original)']].map(m => ({ label: m[1], checked: (d.markupMode || 'all') === m[0] || undefined, run: () => W.setMarkupMode(d, m[0]) })) },
+      { type: 'btn', label: 'Ngăn Xem lại', icon: 'panel-right', title: 'Mở Ngăn Xem lại các thay đổi', run: () => W.revisionsPane(d) }
     ] },
+    { label: 'Thay đổi', items: [
+      { type: 'split', big: true, label: 'Chấp nhận tất cả', icon: 'check', run: () => W.acceptAndNext(d), menu: () => [{ label: 'Chấp nhận & Sang mục tiếp', run: () => W.acceptAndNext(d) }, { label: 'Chấp nhận tất cả', run: () => W.acceptChanges(d, true) }] },
+      { type: 'split', big: true, label: 'Từ chối tất cả', icon: 'x', run: () => W.rejectAndNext(d), menu: () => [{ label: 'Từ chối & Sang mục tiếp', run: () => W.rejectAndNext(d) }, { label: 'Từ chối tất cả', run: () => W.rejectChanges(d) }] },
+      { type: 'col', items: [
+        { type: 'btn', label: 'Thay đổi trước', icon: 'chevron-left', title: 'Thay đổi trước', run: () => W.navChange(d, -1) },
+        { type: 'btn', label: 'Thay đổi tiếp', icon: 'chevron-right', title: 'Thay đổi tiếp theo', run: () => W.navChange(d, 1) }
+      ] }
+    ] },
+    { label: 'So sánh', items: [{ type: 'big', label: 'So sánh', icon: 'git-compare', title: 'So sánh tài liệu hiện tại với tệp khác', run: () => W.compareDocumentsDialog(d) }] },
     { label: 'Bảo vệ', items: [{ type: 'big', label: 'Hạn chế Chỉnh sửa', icon: 'lock', active: () => d.readOnly, run: () => { d.setReadOnly(!d.readOnly); toast(d.readOnly ? 'Đã khóa chỉnh sửa (chỉ đọc)' : 'Đã mở khóa'); d.refreshUi(); } }] },
     { label: 'Trợ năng', items: [{ type: 'big', label: 'Kiểm tra Trợ năng', icon: 'accessibility', run: () => d.shell.inspect(d) }] }
   ] };
@@ -311,3 +372,98 @@ function viewTab(d) {
 }
 function fitPage(d) { const avail = d.scroller.clientHeight - 40; d.shell.setZoom(Math.floor(avail / d.pageH * 100)); }
 function fitWidth(d) { const avail = d.scroller.clientWidth - 40; d.shell.setZoom(Math.floor(avail / d.pageW * 100)); }
+
+// ---------------------------------------------------------------- contextual tabs (#30 Header/Footer, #31 Table Design & Layout)
+function tableDesignTab(d) {
+  return { id: 'tbl-design', label: 'Thiết kế Bảng', en: 'Table Design', contextual: true, accent: '#185abd', groups: [
+    { label: 'Tùy chọn Kiểu Bảng', items: [
+      { type: 'col', items: [
+        { type: 'btn', label: 'Hàng tiêu đề', icon: 'table', run: () => W.toggleTableOption(d, 'header') },
+        { type: 'btn', label: 'Hàng tổng cộng', icon: 'sigma-square', run: () => W.toggleTableOption(d, 'total') }
+      ] },
+      { type: 'col', items: [
+        { type: 'btn', label: 'Hàng xen kẽ', icon: 'rows-3', run: () => W.toggleTableOption(d, 'banded') },
+        { type: 'btn', label: 'Cột đầu tiên', icon: 'columns-3', run: () => W.toggleTableOption(d, 'firstCol') }
+      ] }
+    ] },
+    { label: 'Kiểu Bảng', items: [
+      { type: 'gallery', width: 280, items: () => W.TABLE_STYLES.map(s => ({ title: s.name, preview: () => h('div', { style: { width: '42px', height: '26px', border: '1px solid #bbb', background: '#fff' } }, h('div', { style: { height: '8px', background: s.head } }), h('div', { style: { fontSize: '7px', textAlign: 'center', lineHeight: '16px' } }, 'Aa')), run: () => W.applyTableStyle(d, s.id) })), more: () => W.TABLE_STYLES.map(s => ({ label: s.name, swatch: s.head, run: () => W.applyTableStyle(d, s.id) })) },
+      { type: 'color', big: true, label: 'Tô nền ô', icon: 'paint-bucket', colorBar: () => d._cellBg || '#d9e1f2', run: () => { const c = W.currentCell(); if (c) { c.style.background = d._cellBg || '#d9e1f2'; d.markDirty(); } }, pick: (a, col) => { d._cellBg = col; const c = W.currentCell(); if (c) { c.style.background = col === 'transparent' ? '' : col; d.markDirty(); } }, colorOpts: { none: 'Không màu' } }
+    ] }
+  ] };
+}
+
+function tableLayoutTab(d) {
+  return { id: 'tbl-layout', label: 'Bố cục Bảng', en: 'Table Layout', contextual: true, accent: '#185abd', groups: [
+    { label: 'Hàng & Cột', items: [
+      { type: 'col', items: [
+        { type: 'btn', label: 'Chèn trên', icon: 'arrow-up', run: () => W.tableOp(d, 'rowAbove') },
+        { type: 'btn', label: 'Chèn dưới', icon: 'arrow-down', run: () => W.tableOp(d, 'rowBelow') }
+      ] },
+      { type: 'col', items: [
+        { type: 'btn', label: 'Chèn trái', icon: 'arrow-left', run: () => W.tableOp(d, 'colLeft') },
+        { type: 'btn', label: 'Chèn phải', icon: 'arrow-right', run: () => W.tableOp(d, 'colRight') }
+      ] },
+      { type: 'drop', big: true, label: 'Xóa', icon: 'trash-2', menu: () => [{ label: 'Xóa hàng', run: () => W.tableOp(d, 'delRow') }, { label: 'Xóa cột', run: () => W.tableOp(d, 'delCol') }, { label: 'Xóa bảng', run: () => W.tableOp(d, 'delTable') }] }
+    ] },
+    { label: 'Gộp & Tách', items: [
+      { type: 'big', label: 'Gộp ô', icon: 'table-cells-merge', run: () => W.tableMergeCells(d) },
+      { type: 'big', label: 'Tách ô', icon: 'table-cells-split', run: () => W.tableSplitCells(d) },
+      { type: 'big', label: 'Chia bảng', icon: 'separator-horizontal', run: () => W.tableSplitTable(d) }
+    ] },
+    { label: 'Kích thước ô', items: [
+      { type: 'drop', big: true, label: 'AutoFit', icon: 'move-horizontal', menu: () => [{ label: 'AutoFit Nội dung', run: () => W.tableAutoFit(d, 'content') }, { label: 'AutoFit Cửa sổ (100%)', run: () => W.tableAutoFit(d, 'window') }, { label: 'Độ rộng cột cố định', run: () => W.tableAutoFit(d, 'fixed') }] }
+    ] },
+    { label: 'Căn chỉnh', items: [
+      { type: 'col', items: [
+        { type: 'row', items: [
+          { type: 'btn', icon: 'align-left', title: 'Trên - Trái', run: () => W.tableAlign9(d, 'left', 'top') },
+          { type: 'btn', icon: 'align-center', title: 'Trên - Giữa', run: () => W.tableAlign9(d, 'center', 'top') },
+          { type: 'btn', icon: 'align-right', title: 'Trên - Phải', run: () => W.tableAlign9(d, 'right', 'top') }
+        ] },
+        { type: 'row', items: [
+          { type: 'btn', icon: 'align-left', title: 'Giữa - Trái', run: () => W.tableAlign9(d, 'left', 'middle') },
+          { type: 'btn', icon: 'align-center', title: 'Giữa - Giữa', run: () => W.tableAlign9(d, 'center', 'middle') },
+          { type: 'btn', icon: 'align-right', title: 'Giữa - Phải', run: () => W.tableAlign9(d, 'right', 'middle') }
+        ] },
+        { type: 'row', items: [
+          { type: 'btn', icon: 'align-left', title: 'Dưới - Trái', run: () => W.tableAlign9(d, 'left', 'bottom') },
+          { type: 'btn', icon: 'align-center', title: 'Dưới - Giữa', run: () => W.tableAlign9(d, 'center', 'bottom') },
+          { type: 'btn', icon: 'align-right', title: 'Dưới - Phải', run: () => W.tableAlign9(d, 'right', 'bottom') }
+        ] }
+      ] },
+      { type: 'big', label: 'Hướng chữ', icon: 'rotate-cw', run: () => W.tableTextDir(d) }
+    ] },
+    { label: 'Dữ liệu', items: [
+      { type: 'big', label: 'Lặp tiêu đề', icon: 'heading', title: 'Lặp lại hàng tiêu đề ở mỗi trang (w:tblHeader)', run: () => W.tableRepeatHeader(d) },
+      { type: 'big', label: 'Công thức', icon: 'function-square', title: 'Công thức bảng (=SUM(ABOVE)…)', run: () => W.tableFormulaDialog(d) }
+    ] }
+  ] };
+}
+
+function headerFooterTab(d) {
+  const hf = W.ensureHf(d);
+  return { id: 'hfdesign', label: 'Đầu & Chân trang', en: 'Header & Footer', contextual: true, accent: '#185abd', groups: [
+    { label: 'Chèn', items: [
+      { type: 'big', label: 'Đầu trang', icon: 'panel-top', run: () => W.enterHfEdit(d, 'header') },
+      { type: 'big', label: 'Chân trang', icon: 'panel-bottom', run: () => W.enterHfEdit(d, 'footer') },
+      { type: 'big', label: 'Số trang', icon: 'hash', run: () => W.setHfText(d, d._hfEdit || 'footer', d._hfSlot || 'default', 'Trang {PAGE} / {NUMPAGES}') }
+    ] },
+    { label: 'Điều hướng', items: [
+      { type: 'btn', label: 'Liên kết phần trước', icon: 'link', active: () => { const si = W.sectionIndexAtCursor(d); return si > 0 && hf.sections[si] && hf.sections[si].linkToPrev; }, run: () => { const si = W.sectionIndexAtCursor(d); const cur = si > 0 && hf.sections[si] && hf.sections[si].linkToPrev; W.setHfOption(d, 'linkToPrev', !cur, si); } }
+    ] },
+    { label: 'Tùy chọn', items: [
+      { type: 'col', items: [
+        { type: 'toggle', label: 'Trang đầu khác biệt', icon: 'file', get: x => !!(W.ensureHf(x).differentFirst), set: (v, x) => W.setHfOption(x, 'differentFirst', v) },
+        { type: 'toggle', label: 'Trang chẵn/lẻ khác nhau', icon: 'files', get: x => !!(W.ensureHf(x).differentOddEven), set: (v, x) => W.setHfOption(x, 'differentOddEven', v) }
+      ] }
+    ] },
+    { label: 'Vị trí từ mép', items: [
+      { type: 'col', items: [
+        { type: 'custom', label: '', title: 'Đầu trang từ mép trên (cm)', render: (app, rb) => W.renderSpinboxItem(d, rb, { label: 'Từ trên:', unit: 'cm', step: 0.1, min: 0, max: 10, title: 'Khoảng cách đầu trang từ mép trên (cm)', get: x => W.ensureHf(x).headerDist, set: (x, v) => W.setHfOption(x, 'headerDist', v) }) },
+        { type: 'custom', label: '', title: 'Chân trang từ mép dưới (cm)', render: (app, rb) => W.renderSpinboxItem(d, rb, { label: 'Từ dưới:', unit: 'cm', step: 0.1, min: 0, max: 10, title: 'Khoảng cách chân trang từ mép dưới (cm)', get: x => W.ensureHf(x).footerDist, set: (x, v) => W.setHfOption(x, 'footerDist', v) }) }
+      ] }
+    ] },
+    { label: 'Đóng', items: [{ type: 'big', label: 'Đóng Đầu & Chân trang', icon: 'x', run: () => W.exitHfEdit(d) }] }
+  ] };
+}

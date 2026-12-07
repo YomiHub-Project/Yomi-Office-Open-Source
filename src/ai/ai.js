@@ -43,6 +43,9 @@ export async function askWeb(id, prompt) {
   Host.clipSet && Host.clipSet(prompt);
   return Host.aiWeb(webUrl(id, prompt), WEB[id].name);
 }
+// v0.2.0: selector các trang chat cho chế độ tự động (static/ai_web_providers.json — sửa tệp này khi trang đổi giao diện)
+let _wp = null;
+export async function webProviders() { if (_wp) return _wp; try { const r = await fetch('ai_web_providers.json'); _wp = r.ok ? await r.json() : {}; } catch (e) { _wp = {}; } return _wp; }
 export const PERSISTENT_KEYS_STORE = 'oos_ai_persistent_keys';
 
 export function loadPersistentKeys() {
@@ -154,8 +157,11 @@ export function openAi(shell, doc, preset) {
   const webBar = h('div.ai-webbar', { style: { display: 'none' } });
   const fetchBtn = h('button.btn', ic('clipboard-paste', 13), ' Lấy câu trả lời');
   const openBtn = h('button.btn', ic('external-link', 13), ' Mở trang / đăng nhập');
-  webBar.appendChild(openBtn); webBar.appendChild(fetchBtn);
-  openBtn.addEventListener('click', () => Host.aiWeb(WEB[cfg().provider].url, WEB[cfg().provider].name));
+  const autoChk = h('input', { type: 'checkbox' }); autoChk.checked = cfg().webAuto !== false;
+  autoChk.addEventListener('change', () => { cfg().webAuto = autoChk.checked; saveSettings({ ai: cfg() }); });
+  const autoLbl = h('label.ai-auto', { title: 'Tự gửi câu hỏi lên trang chat và lấy câu trả lời về đây (không cần sao chép/dán). Bỏ chọn để tự mở trang.' }, autoChk, ' Tự động gửi & lấy câu trả lời');
+  webBar.appendChild(autoLbl); webBar.appendChild(openBtn); webBar.appendChild(fetchBtn); // v0.2.0
+  openBtn.addEventListener('click', async () => { const pid = cfg().provider.replace(/^web:/, ''); const pc = (await webProviders())[pid]; if (pc) Host.aiWebShow(pid, pc); else Host.aiWeb(WEB[cfg().provider].url, WEB[cfg().provider].name); });
   const takeAnswer = async txt => {
     txt = txt != null ? txt : await Host.clipText();
     if (!txt || !txt.trim()) return toast('Bộ nhớ tạm trống — trên trang A.I, bấm nút "Sao chép" dưới câu trả lời rồi thử lại', 'err', 5000);
@@ -182,9 +188,21 @@ export function openAi(shell, doc, preset) {
     const d = shell.cur || doc; const ctx = ctxOf(d);
     if (cfg().provider === 'offline') { const r = O.offlineAnswer(q, ctx); add('bot', r.text, Object.assign({ raw: r.insert || r.text }, r)); return; }
     if (WEB[cfg().provider]) {
-      const W = WEB[cfg().provider];
-      const prompt = (ctx.selection ? 'Đoạn đang chọn:\n + ctx.selection.slice(0, 6000) + \n\n' : '') + q;
+      const W = WEB[cfg().provider]; const pid = cfg().provider.replace(/^web:/, '');
+      // v0.2.0: sửa lỗi cũ — đoạn đang chọn bị viết thành chữ cố định nên không bao giờ được gửi kèm câu hỏi
+      const prompt = (ctx.selection ? 'Đoạn đang chọn:\n"""' + ctx.selection.slice(0, 6000) + '"""\n\n' : '') + q;
       pane._lastPrompt = prompt; history.push({ role: 'user', content: prompt });
+      // v0.2.0 (Feature Check #20, chủ dự án quyết định 07/12/2026): chế độ tự động — WebView ẩn gửi câu hỏi lên trang chat rồi đưa câu trả lời về đây
+      const pc = cfg().webAuto !== false ? (await webProviders())[pid] : null;
+      if (pc) {
+        const wait = add('bot', '… Đang gửi câu hỏi tới ' + W.name.replace(' (web)', '') + ' và chờ trả lời (tự động, tối đa 150 giây)');
+        let r = null; try { r = await Host.aiWebAsk(pid, pc, prompt, 150); } catch (e) { r = { ok: false, state: 'error', text: e.message }; }
+        wait.remove();
+        if (r && r.ok && r.text) { history.push({ role: 'assistant', content: r.text }); add('bot', r.text, { insert: r.text.trim(), raw: r.text, outline: /slide|trình chiếu|dàn ý/i.test(q) ? O.outlineFromText(r.text) : null }); return; }
+        const why = { login: 'trang yêu cầu đăng nhập', captcha: 'trang yêu cầu xác minh bạn là người', changed: 'trang đã đổi giao diện', timeout: 'quá thời gian chờ', unsupported: 'thiết bị/hệ điều hành này chưa hỗ trợ chế độ tự động' }[r && r.state] || 'lỗi kết nối';
+        add('bot', '⚠️ Chưa lấy được câu trả lời tự động (' + why + '). Ứng dụng mở trang ' + W.name.replace(' (web)', '') + ' để bạn hỏi trực tiếp' + (r && (r.state === 'login' || r.state === 'captcha') ? ' — đăng nhập/xác minh một lần, lần sau chế độ tự động sẽ dùng được.' : '.'));
+        if (r && (r.state === 'login' || r.state === 'captcha')) { Host.aiWebShow(pid, pc); return; }
+      }
       try { await askWeb(cfg().provider, prompt); } catch (e) { add('bot', '⚠️ Không mở được ' + W.name + ': ' + e.message); return; }
       add('bot', 'Đã gửi câu hỏi tới ' + W.name + (W.q ? ' (đã điền sẵn).' : ' — câu hỏi đã được sao chép, hãy dán (Ctrl+V) vào ô chat của trang.') + '\nKhi có câu trả lời: bấm "Sao chép" dưới câu trả lời trên trang, rồi bấm "Lấy câu trả lời" ở đây' + (Host.kind === 'android' ? ' (hoặc nút "Chèn câu trả lời" trên màn hình web).' : '.'));
       return;

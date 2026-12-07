@@ -8,6 +8,7 @@ import { format } from './numfmt.js';
 import { formulaRefs, cycleAbs } from './formula.js';
 import { FN } from './formula.js';
 import { Axis } from './axis.js';
+import { gutter as olGutter, drawOutline, clickOutline } from './outline.js'; // v0.2.0 nút nhóm +/−
 
 const HEAD_H = 20;
 const SEL_COLOR = '#107c41';
@@ -38,8 +39,11 @@ export class Grid {
   get z() { return (this.sheet.zoom || 100) / 100; }
   axes() { const s = this.sheet; if (!s._ax) s._ax = { r: new Axis(s, true), c: new Axis(s, false) }; return s._ax; }
   invalidateAxes() { const a = this.axes(); a.r.dirty = true; a.c.dirty = true; }
-  headW() { const s = this.sheet; if (!s.showHead) return 0; const vis = this.visibleRange(); const digits = String((vis ? vis.r2 : 1000) + 1).length; return Math.max(34, Math.round((10 + digits * 7.5) * this.z)); }
-  headH() { return this.sheet.showHead ? Math.round(HEAD_H * this.z) : 0; }
+  // v0.2.0: lề outline (nút nhóm +/−) nằm ngoài tiêu đề hàng/cột; headW/headH đã gồm lề này nên mọi phép tính tọa độ khác giữ nguyên
+  olW() { return olGutter(this.sheet, 'r', this.z); }
+  olH() { return olGutter(this.sheet, 'c', this.z); }
+  headW() { const s = this.sheet; const g = this.olW(); if (!s.showHead) return g; const vis = this.visibleRange(); const digits = String((vis ? vis.r2 : 1000) + 1).length; return g + Math.max(34, Math.round((10 + digits * 7.5) * this.z)); }
+  headH() { return this.olH() + (this.sheet.showHead ? Math.round(HEAD_H * this.z) : 0); }
   colX(c) { return this.axes().c.pos(c) * this.z; }
   rowY(r) { return this.axes().r.pos(r) * this.z; }
   colW(c) { return this.sheet.colWidth(c) * this.z; }
@@ -73,7 +77,8 @@ export class Grid {
   hit(vx, vy) {
     const hw = this.headW(), hh = this.headH(), fw = this.frozenW(), fh = this.frozenH();
     const sx = this.scroller.scrollLeft, sy = this.scroller.scrollTop;
-    const zone = vx < hw && vy < hh ? 'corner' : vy < hh ? 'colhead' : vx < hw ? 'rowhead' : 'cell';
+    const gw = this.olW(), gh = this.olH();
+    const zone = (vx < gw && vy >= hh) || (vy < gh && vx >= hw) || (vx < hw && vy < hh && (vx < gw || vy < gh)) ? 'outline' : vx < hw && vy < hh ? 'corner' : vy < hh ? 'colhead' : vx < hw ? 'rowhead' : 'cell';
     const cx = vx - hw < fw ? vx - hw : vx - hw + sx;   // sheet x (zoomed)
     const cy = vy - hh < fh ? vy - hh : vy - hh + sy;
     const c = this.colAtX(Math.max(0, cx)), r = this.rowAtY(Math.max(0, cy));
@@ -162,6 +167,7 @@ export class Grid {
     if (fr.r) { ctx.fillStyle = '#9b9b9b'; ctx.fillRect(hw, hh + fh - 0.5, this.W, 1); }
     if (fr.c) { ctx.fillStyle = '#9b9b9b'; ctx.fillRect(hw + fw - 0.5, hh, 1, this.H); }
     this.drawHeaders(vis, hw, hh, fw, fh, sx, sy);
+    drawOutline(this, vis, hw, hh, fw, fh, sx, sy);
     this.positionObjects();
     if (this.doc.afterDraw) this.doc.afterDraw();
   }
@@ -384,21 +390,21 @@ export class Grid {
   }
   drawHeaders(vis, hw, hh, fw, fh, sx, sy) {
     const ctx = this.ctx, s = this.sheet, z = this.z; if (!s.showHead) return;
-    const sel = s.sel; const fr = s.freeze;
+    const sel = s.sel; const fr = s.freeze; const g0 = this.olW(), gh = this.olH(); // v0.2.0: tiêu đề bắt đầu sau lề outline
     const selCols = {}, selRows = {}, fullCol = {}, fullRow = {};
     sel.ranges.forEach(rg => { for (let c = Math.max(rg.c1, 0); c <= Math.min(rg.c2, vis.c2); c++) { selCols[c] = 1; if (rg.r1 === 0 && rg.r2 >= MAX_ROWS - 1) fullCol[c] = 1; } for (let r = Math.max(rg.r1, 0); r <= Math.min(rg.r2, vis.r2); r++) { selRows[r] = 1; if (rg.c1 === 0 && rg.c2 >= MAX_COLS - 1) fullRow[r] = 1; } });
     ctx.font = (11 * z).toFixed(1) + 'px "Segoe UI", Roboto, Arial, sans-serif'; ctx.textBaseline = 'middle';
     // column header
-    ctx.fillStyle = '#f5f5f5'; ctx.fillRect(hw, 0, this.W, hh);
+    ctx.fillStyle = '#f5f5f5'; ctx.fillRect(hw, gh, this.W, hh - gh);
     const drawCols = (c1, c2, ox, clipL) => {
-      ctx.save(); ctx.beginPath(); ctx.rect(clipL, 0, this.W - clipL, hh); ctx.clip();
+      ctx.save(); ctx.beginPath(); ctx.rect(clipL, gh, this.W - clipL, hh - gh); ctx.clip();
       for (let c = c1; c <= c2; c++) {
-        const w = this.colW(c); if (!w) { const x = ox + this.colX(c); ctx.fillStyle = '#a0a0a0'; ctx.fillRect(x - 1, 2, 2, hh - 4); continue; }
+        const w = this.colW(c); if (!w) { const x = ox + this.colX(c); ctx.fillStyle = '#a0a0a0'; ctx.fillRect(x - 1, gh + 2, 2, hh - gh - 4); continue; }
         const x = ox + this.colX(c);
-        if (selCols[c]) { ctx.fillStyle = fullCol[c] ? '#107c41' : '#d3f0e0'; ctx.fillRect(x, 0, w, hh); ctx.fillStyle = fullCol[c] ? '#107c41' : SEL_COLOR; ctx.fillRect(x, hh - 2, w, 2); }
-        ctx.fillStyle = '#d4d4d4'; ctx.fillRect(Math.round(x + w) - 0.5, 0, 1, hh);
+        if (selCols[c]) { ctx.fillStyle = fullCol[c] ? '#107c41' : '#d3f0e0'; ctx.fillRect(x, gh, w, hh - gh); ctx.fillStyle = fullCol[c] ? '#107c41' : SEL_COLOR; ctx.fillRect(x, hh - 2, w, 2); }
+        ctx.fillStyle = '#d4d4d4'; ctx.fillRect(Math.round(x + w) - 0.5, gh, 1, hh - gh);
         ctx.fillStyle = fullCol[c] ? '#fff' : selCols[c] ? '#0c5f32' : '#444'; ctx.textAlign = 'center';
-        ctx.fillText(colName(c), x + w / 2, hh / 2 + 0.5);
+        ctx.fillText(colName(c), x + w / 2, gh + (hh - gh) / 2 + 0.5);
       }
       ctx.restore();
     };
@@ -406,15 +412,15 @@ export class Grid {
     drawCols(vis.c1, vis.c2, hw - sx, hw + fw);
     ctx.fillStyle = '#d4d4d4'; ctx.fillRect(hw, hh - 1, this.W, 1);
     // row header
-    ctx.fillStyle = '#f5f5f5'; ctx.fillRect(0, hh, hw, this.H);
+    ctx.fillStyle = '#f5f5f5'; ctx.fillRect(g0, hh, hw - g0, this.H);
     const drawRows = (r1, r2, oy, clipT) => {
-      ctx.save(); ctx.beginPath(); ctx.rect(0, clipT, hw, this.H - clipT); ctx.clip();
+      ctx.save(); ctx.beginPath(); ctx.rect(g0, clipT, hw - g0, this.H - clipT); ctx.clip();
       for (let r = r1; r <= r2; r++) {
         const h2 = this.rowH(r); const y = oy + this.rowY(r);
-        if (!h2) { ctx.fillStyle = '#a0a0a0'; ctx.fillRect(2, y - 1, hw - 4, 2); continue; }
-        if (selRows[r]) { ctx.fillStyle = fullRow[r] ? '#107c41' : '#d3f0e0'; ctx.fillRect(0, y, hw, h2); ctx.fillStyle = SEL_COLOR; ctx.fillRect(hw - 2, y, 2, h2); }
+        if (!h2) { ctx.fillStyle = '#a0a0a0'; ctx.fillRect(g0 + 2, y - 1, hw - g0 - 4, 2); continue; }
+        if (selRows[r]) { ctx.fillStyle = fullRow[r] ? '#107c41' : '#d3f0e0'; ctx.fillRect(g0, y, hw - g0, h2); ctx.fillStyle = SEL_COLOR; ctx.fillRect(hw - 2, y, 2, h2); }
         if (s.hiddenFilterR && s.hiddenFilterR[r + 1]) { /* filtered rows show blue numbers */ }
-        ctx.fillStyle = '#d4d4d4'; ctx.fillRect(0, Math.round(y + h2) - 0.5, hw, 1);
+        ctx.fillStyle = '#d4d4d4'; ctx.fillRect(g0, Math.round(y + h2) - 0.5, hw - g0, 1);
         ctx.fillStyle = fullRow[r] ? '#fff' : selRows[r] ? '#0c5f32' : (s.filter && r > s.filter.r1 && r <= s.filter.r2 && s.filter.active ? '#0063b1' : '#444'); ctx.textAlign = 'right';
         ctx.fillText(String(r + 1), hw - 6 * z, y + h2 / 2 + 0.5);
       }
@@ -424,9 +430,9 @@ export class Grid {
     drawRows(vis.r1, vis.r2, hh - sy, hh + fh);
     ctx.fillStyle = '#d4d4d4'; ctx.fillRect(hw - 1, hh, 1, this.H);
     // corner
-    ctx.fillStyle = '#f5f5f5'; ctx.fillRect(0, 0, hw, hh); ctx.fillStyle = '#c0c0c0';
-    ctx.beginPath(); ctx.moveTo(hw - 4, 4); ctx.lineTo(hw - 4, hh - 4); ctx.lineTo(hw - 4 - (hh - 8), hh - 4); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#d4d4d4'; ctx.fillRect(hw - 1, 0, 1, hh); ctx.fillRect(0, hh - 1, hw, 1);
+    ctx.fillStyle = '#f5f5f5'; ctx.fillRect(g0, gh, hw - g0, hh - gh); ctx.fillStyle = '#c0c0c0';
+    const ch = hh - gh; ctx.beginPath(); ctx.moveTo(hw - 4, gh + 4); ctx.lineTo(hw - 4, hh - 4); ctx.lineTo(hw - 4 - Math.min(ch - 8, hw - g0 - 8), hh - 4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d4d4d4'; ctx.fillRect(hw - 1, gh, 1, hh - gh); ctx.fillRect(g0, hh - 1, hw - g0, 1);
     ctx.textAlign = 'left';
   }
   positionObjects() {
@@ -493,6 +499,7 @@ export class Grid {
       if (Math.abs(t.clientX - tStart.x) < 8 && Math.abs(t.clientY - tStart.y) < 8 && Date.now() - tStart.time < 500 && sc.scrollLeft === tStart.sl && sc.scrollTop === tStart.st) {
         e.preventDefault();
         const p = this.local(t); const hit = this.hit(p.x, p.y);
+        if (hit.zone === 'outline') { if (this.editing) this.commit(); clickOutline(this, p.x, p.y); return; } // v0.2.0 chạm nút nhóm
         const now = Date.now(); const dbl = this._lastTap && now - this._lastTap.t < 380 && this._lastTap.r === hit.r && this._lastTap.c === hit.c;
         this._lastTap = { t: now, r: hit.r, c: hit.c };
         if (this.editing && this.isPointMode()) { this.insertRef({ r1: hit.r, c1: hit.c, r2: hit.r, c2: hit.c }); return; }
@@ -501,7 +508,7 @@ export class Grid {
         else if (hit.zone === 'rowhead') this.selectRows(hit.r, hit.r);
         else if (hit.zone === 'corner') this.selectAll();
         else if (this.objectAt && this.doc.objectHitTest && this.doc.objectHitTest(t)) return;
-        else { if (this.doc.filterButtonHit && this.doc.filterButtonHit(hit, p)) return; this.select(hit.r, hit.c); if (dbl) this.beginEdit('edit'); }
+        else { if (this.doc.filterButtonHit && this.doc.filterButtonHit(hit, p)) return; this.select(hit.r, hit.c); const cv = this.sheet.get(hit.r, hit.c); if (cv && cv.v && cv.v._entity && p.x - this.cellRect(hit.r, hit.c).x <= 24 * this.z) { import('./entitycard.js').then(m => m.showEntityCard(this.doc, hit.r, hit.c)); return; } if (dbl) this.beginEdit('edit'); } // v0.2.0 chạm biểu tượng thực thể
         this.focusSink();
       }
       tStart = null;
@@ -538,6 +545,7 @@ export class Grid {
     // scrollbar area?
     if (p.x > this.scroller.clientWidth || p.y > this.scroller.clientHeight) return;
     e.preventDefault();
+    if (hit.zone === 'outline') { if (this.editing) this.commit(); clickOutline(this, p.x, p.y); return; } // v0.2.0
     if (this.editing && this.isPointMode() && hit.zone === 'cell') {
       const start = { r: hit.r, c: hit.c };
       this.insertRef({ r1: hit.r, c1: hit.c, r2: hit.r, c2: hit.c });
@@ -569,6 +577,7 @@ export class Grid {
     if (hit.zone === 'corner') { this.selectAll(); return; }
     // filter dropdown button
     if (this.doc.filterButtonHit && this.doc.filterButtonHit(hit, p)) return;
+    if (hit.zone === 'cell' && !e.shiftKey && !e.ctrlKey) { const cv = s.get(hit.r, hit.c); if (cv && cv.v && cv.v._entity) { const rc = this.cellRect(hit.r, hit.c); if (p.x - rc.x <= 20 * this.z) { this.select(hit.r, hit.c); import('./entitycard.js').then(m => m.showEntityCard(this.doc, hit.r, hit.c)); return; } } } // v0.2.0 thẻ thực thể
     // hyperlink ctrl+click
     const cell = s.get(hit.r, hit.c);
     if (cell && cell.link && (e.ctrlKey || e.metaKey)) { this.doc.followLink(cell.link); return; }
@@ -789,6 +798,7 @@ export class Grid {
     if (hit.zone === 'colhead') cur = this.resizeHit(p, hit) ? 'col-resize' : 's-resize';
     else if (hit.zone === 'rowhead') cur = this.resizeHit(p, hit) ? 'row-resize' : 'e-resize';
     else if (hit.zone === 'corner') cur = 'default';
+    else if (hit.zone === 'outline') cur = (this._olHits || []).some(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) ? 'pointer' : 'default';
     else if (this._fillHandle && Math.abs(p.x - this._fillHandle.x) <= 5 && Math.abs(p.y - this._fillHandle.y) <= 5) cur = 'crosshair';
     else if (!this.editing && settings().mouse.dragDrop && this.onSelBorder(p)) cur = 'move';
     else { const cell = this.sheet.get(hit.r, hit.c); if (cell && cell.link) cur = 'pointer'; }
@@ -811,6 +821,7 @@ export class Grid {
   onContext(e) {
     if (!settings().mouse.rightClickMenus) return;
     const p = this.local(e); const hit = this.hit(p.x, p.y);
+    if (hit.zone === 'outline') { e.preventDefault(); return; }
     if (this.editing) this.commit();
     const s = this.sheet;
     if (s.showPageBreaks) {

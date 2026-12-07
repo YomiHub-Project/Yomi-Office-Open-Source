@@ -29,3 +29,9 @@ node tools/build.js --profile=legacy    --out=dist-legacy (ES5 + asm.js OCR)
 - `RUN_v019_BUILD_RUNNER.bat` → `v019\runner.ps1`; build: job gọi `v019\src\platform\build_v019_android.ps1` (web 3 profile → `v019\coord\WEB_DONE.txt` → 9 APK). Tham số `-Suffix '-a'` để build thử không tạo WEB_DONE. Script tự dừng nếu build web lỗi và có khóa `.build_lock`.
 - Kiểm thử hiển thị nhanh không cần cài: `node v019\test\static_srv.js <dist> 8799 <thư mục tệp>` + `msedge --headless=new --screenshot … "http://127.0.0.1:8799/index.html#openurl=_t/<tệp>"`.
 - Phát hành: `v019\publish\make_manifest_v019.ps1` rồi `publish_v019.ps1` (README nguồn: `v019\publish\staging\README.md`).
+
+## v0.2.0
+- Runner `RUN_v020_BUILD_RUNNER.bat` → `v020\runner.ps1`. **Job chạy từ `v020\joblogs\`** nên trong job: `$v = Split-Path -Parent $PSScriptRoot` (= v020); sai một cấp sẽ báo "is not recognized".
+- Build web chính thức: `build_v020_android.ps1 -SkipAndroid` (ghi `WEB_DONE.txt`); 9 APK: `-SkipWeb`; build thử: `-Suffix -a` (dist*-a, không ghi WEB_DONE).
+- Kiểm nhanh không cần build đủ: `node tools/build.js --profile=modern --out=dist-modern-b` (vài giây khi ổ rảnh) → nén từ phía máy ảo → Playwright trong máy ảo Claude chạy `#selftest`.
+- Đồng bộ mã từ máy ảo Claude: commit vào `v020\claude_work\inbox\<giờ>\` rồi `cp` (xem bài học #36).

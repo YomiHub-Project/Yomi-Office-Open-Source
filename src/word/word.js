@@ -21,8 +21,9 @@ export class WordDoc extends Doc {
     super(shell, opts);
     this.pageSize = 'A4'; this.margins = 'normal'; this.orientation = 'portrait';
     this.undoStack = []; this.redoStack = []; this._histTimer = null;
-    this.trackChanges = false; this.showMarks = false; this.comments = [];
+    this.trackChanges = false; this.showMarks = false; this.markupMode = 'all'; this.comments = [];
     this.zoom = 100; this.viewMode = 'print';
+    W.ensureHf(this);
     this.buildUi();
   }
   async init() {
@@ -35,7 +36,7 @@ export class WordDoc extends Doc {
   async load(bytes, ext, name) {
     if (ext === 'xml' && /pkg:package/.test(new TextDecoder('utf-8').decode(bytes.subarray(0, 2000)))) { const { flatOpcToZip } = await import('../formats/extra.js'); bytes = await flatOpcToZip(utf8Decode(bytes)); ext = 'docx'; }
     if (ext === 'mht' || ext === 'mhtml') { const { readMht } = await import('../formats/extra.js'); const html = readMht(new TextDecoder('latin1').decode(bytes)); const m = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(html); this.body.innerHTML = W.sanitize(m ? m[1] : html); W.normalizeDoc(this); this.afterLoad(); return; }
-    if (ext === 'docx' || ext === 'dotx' || ext === 'docm' || ext === 'dotm') { const r = await readDocx(bytes); this.body.innerHTML = r.html; this.docDefaults = r.defaults; if (r.sectPr) this.applySect(r.sectPr); this.comments = r.comments || []; this.vba = r.vba || null; }
+    if (ext === 'docx' || ext === 'dotx' || ext === 'docm' || ext === 'dotm') { const r = await readDocx(bytes); this.body.innerHTML = r.html; this.docDefaults = r.defaults; if (r.sectPr) this.applySect(r.sectPr); if (r.hf) this.hf = r.hf; else W.ensureHf(this); this.comments = r.comments || []; this.vba = r.vba || null; }
     else if (ext === 'html' || ext === 'htm') { const t = utf8Decode(bytes); const m = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(t); this.body.innerHTML = W.sanitize(m ? m[1] : t); }
     else if (ext === 'md' || ext === 'markdown') this.body.innerHTML = mdToHtml(utf8Decode(bytes));
     else if (ext === 'rtf') this.body.innerHTML = W.rtfToHtml(new TextDecoder('latin1').decode(bytes));
@@ -46,8 +47,8 @@ export class WordDoc extends Doc {
     W.normalizeDoc(this);
     this.afterLoad();
   }
-  async restore(native) { this.body.innerHTML = native.html; this.pageSize = native.pageSize || 'A4'; this.margins = native.margins || 'normal'; this.orientation = native.orientation || 'portrait'; this.comments = native.comments || []; this.afterLoad(); }
-  snapshot() { return { html: this.body.innerHTML, pageSize: this.pageSize, margins: this.margins, orientation: this.orientation, comments: this.comments }; }
+  async restore(native) { this.body.innerHTML = native.html; this.pageSize = native.pageSize || 'A4'; this.margins = native.margins || 'normal'; this.orientation = native.orientation || 'portrait'; this.comments = native.comments || []; if (native.hf) this.hf = native.hf; if (native.customStyles) { this.customStyles = native.customStyles; W.syncCustomStylesCss(this); } if (native.styleSet) W.applyStyleSet(this, native.styleSet); if (native.markupMode) W.setMarkupMode(this, native.markupMode); this.afterLoad(); }
+  snapshot() { return { html: this.body.innerHTML, pageSize: this.pageSize, margins: this.margins, orientation: this.orientation, comments: this.comments, hf: this.hf, customStyles: this.customStyles, styleSet: this._styleSet, markupMode: this.markupMode }; }
   afterLoad() { this.applyPageStyle(); this.updatePages(); this.updateRuler(); this.pushHistory(true); this.updateStatus(); }
   applySect(s) { if (s.size) this.pageSize = s.size; if (s.orientation) this.orientation = s.orientation; if (s.margins) this.margins = s.margins; }
   canSaveExt(ext) { return ['docx', 'docm', 'txt', 'md', 'html', 'odt', 'rtf', 'dotx', 'doc', 'mht', 'xml'].indexOf(ext) >= 0; }
@@ -66,10 +67,17 @@ export class WordDoc extends Doc {
     if (ext === 'xml') { const X = await import('../formats/extra.js'); return X.zipToFlatOpc(await writeDocx(this), 'Word.Document'); }
     return utf8Encode(htmlToPlain(this.body));
   }
-  normalizeForSave() { W.clearSelectionArtifacts(this); }
+  normalizeForSave() {
+    W.clearSelectionArtifacts(this);
+    $$('.wd-comment-cur,.wd-rev-cur,.wd-selobj,.wd-selimg,.wd-cell-sel', this.body).forEach(el => {
+      el.classList.remove('wd-comment-cur', 'wd-rev-cur', 'wd-selobj', 'wd-selimg', 'wd-cell-sel');
+    });
+    if (this._mergePreview) W.toggleMergePreview(this, false);
+  }
 
   // ---------------------------------------------------------------- UI
   buildUi() {
+    W.ensureWordStyles();
     this.el.classList.add('wd-doc');
     this.rulerObj = new Ruler(this); this.ruler = this.rulerObj.el;
     this.mainEl = h('div.wd-main');
@@ -186,7 +194,7 @@ export class WordDoc extends Doc {
     const units = [];
     const multiCol = (parseInt(body.style.columnCount) || 1) > 1;
     Array.prototype.forEach.call(body.children, el => {
-      if (el.classList.contains('wd-pagebreak')) { units.push({ el, brk: true }); return; }
+      if (el.classList.contains('wd-pagebreak') || el.classList.contains('wd-sectionbreak')) { units.push({ el, brk: true }); return; }
       if (cs(el).position === 'absolute' || el.offsetHeight === 0) return;
       const tall = el.offsetHeight > contentH * 0.25;
       if (tall && (el.tagName === 'UL' || el.tagName === 'OL')) { Array.prototype.forEach.call(el.children, li => units.push({ el: li, kind: 'm' })); return; }
@@ -224,7 +232,8 @@ export class WordDoc extends Doc {
     const want = this.pageCount;
     while (frames.children.length > want) frames.removeChild(frames.lastChild);
     while (frames.children.length < want) frames.appendChild(h('div.wd-page-frame', h('span.wd-page-num')));
-    Array.prototype.forEach.call(frames.children, (f, i) => { f.style.top = (i * (pageH + GAP)) + 'px'; f.style.height = pageH + 'px'; f.firstChild.textContent = (i + 1) + ' / ' + want; });
+    Array.prototype.forEach.call(frames.children, (f, i) => { f.style.top = (i * (pageH + GAP)) + 'px'; f.style.height = pageH + 'px'; const pn = f.querySelector('.wd-page-num'); if (pn) pn.textContent = (i + 1) + ' / ' + want; });
+    W.renderPageHfFrames(this, frames.children, pageH, GAP);
     const total = want * pageH + (want - 1) * GAP;
     this.sheet.style.minHeight = total + 'px';
     body.style.minHeight = total + 'px';
@@ -244,7 +253,20 @@ export class WordDoc extends Doc {
   }
 
   // ---------------------------------------------------------------- selection & editing
-  onSelection() { if (this.ribbon) this.ribbon.refresh(); this.updateCurPage(); this.saveCaret(); this.updateRuler(); }
+  onSelection() { if (this.ribbon) this.ribbon.refresh(); this.updateContextualTabs(); this.updateCurPage(); this.saveCaret(); this.updateRuler(); }
+  updateContextualTabs(force, selectTabId) {
+    const inTable = !!W.currentCell();
+    const inObj = !!(this._selObj && this.body.contains(this._selObj));
+    const inHf = !!this._hfEdit;
+    const key = (inTable ? 'T' : '') + (inObj ? 'O' : '') + (inHf ? 'H' : '');
+    if ((force || this._ctxKey !== key) && this.ribbon) {
+      this._ctxKey = key;
+      this.ribbon.def = this.ribbonDef();
+      this.ribbon.renderTabs();
+      if (selectTabId && this.ribbon.def.tabs.find(t => t.id === selectTabId)) this.ribbon.select(selectTabId);
+      else if (!this.ribbon.def.tabs.find(t => t.id === this.ribbon.cur)) this.ribbon.select('home');
+    }
+  }
   refreshUi() { if (this.ribbon) this.ribbon.refresh(); this.updateStatus(); }
   saveCaret() { const s = window.getSelection(); if (s.rangeCount && this.body.contains(s.anchorNode)) this._savedRange = s.getRangeAt(0).cloneRange(); }
   restoreCaret() { if (this._savedRange) { const s = window.getSelection(); s.removeAllRanges(); try { s.addRange(this._savedRange); } catch (e) {} } else { W.caretToStart(this); } }
@@ -271,7 +293,13 @@ export class WordDoc extends Doc {
     b.addEventListener('cut', e => { W.onCopy(this, e); setTimeout(() => this.markDirty(), 0); });
     b.addEventListener('dragover', e => e.preventDefault());
     b.addEventListener('drop', e => W.onDrop(this, e));
-    b.addEventListener('click', e => { const a = e.target.closest('a'); if (a && (e.ctrlKey || e.metaKey)) { e.preventDefault(); import('../core/host.js').then(m => m.default.openUrl(a.href)); } if (e.target.tagName === 'IMG') W.selectImage(this, e.target); });
+    b.addEventListener('click', e => {
+      const a = e.target.closest('a');
+      if (a && (e.ctrlKey || e.metaKey)) { e.preventDefault(); import('../core/host.js').then(m => m.default.openUrl(a.href)); }
+      const obj = e.target.tagName === 'IMG' ? e.target : (e.target.closest ? e.target.closest('.wd-shape,.wd-textbox,.wd-chart,.wd-obj-group') : null);
+      if (obj && b.contains(obj)) W.selectWordObject(this, obj, e.ctrlKey || e.metaKey);
+      else if (this._selObj) { W.selectWordObject(this, null); this.updateContextualTabs(); }
+    });
     this.scroller.addEventListener('scroll', () => { this.updateCurPage(true); if (this.rulerObj) this.rulerObj.draw(); });
     this.scroller.addEventListener('dblclick', e => { if (this.viewMode === 'web' || (e.target !== this.body && !e.target.classList.contains('wd-sheet') && !e.target.classList.contains('wd-pages') && !e.target.classList.contains('wd-page-frame'))) return; import('../core/mouse.js').then(M => { if (M.clickAndType(this, e)) { this.body.focus(); this.updatePages(); } }); });
     document.addEventListener('selectionchange', () => { if (this.shell.cur === this && this.body.contains(document.activeElement === this.body ? this.body : null)) this.updateRuler(); });

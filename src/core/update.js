@@ -87,7 +87,9 @@ const ANDROID_NAMES = { 'android-legacy': 'Android6-7-legacy', 'android-universa
 export function pickFile(files, ed, manifest) {
   // 1) version.json mapping
   if (manifest && manifest.files) {
-    const keys = [ed.tag + (ed.portable ? '-portable' : ed.appx ? '-appx' : '-setup'), ed.tag, ANDROID_NAMES[ed.tag], ed.appx ? 'appxbundle' : null, ed.platform === 'android' ? 'android' : ed.portable ? 'portable' : 'setup'].filter(Boolean);
+    // v0.2.0 (đề xuất A3 của Antigravity): version.json ghi khóa <edition>-exe / -msi / -zip, bản Universal (edition All-AnyCPU) dùng exe / msi / zip
+    const winKind = ed.portable ? 'zip' : ed.msi ? 'msi' : 'exe';
+    const keys = [ed.tag + (ed.portable ? '-portable' : ed.appx ? '-appx' : '-setup'), ed.platform === 'windows' && !ed.appx ? ed.tag + '-' + winKind : null, ed.tag, ANDROID_NAMES[ed.tag], ed.appx ? 'appxbundle' : null, ed.platform === 'windows' && !ed.appx ? winKind : null, ed.platform === 'android' ? 'android' : ed.portable ? 'portable' : 'setup'].filter(Boolean);
     for (const k of keys) { const fn = manifest.files[k] || manifest.files[k.toLowerCase()]; if (fn) { const f = files.find(x => x.name === fn); if (f) return f; } }
   }
   // 2) by file name

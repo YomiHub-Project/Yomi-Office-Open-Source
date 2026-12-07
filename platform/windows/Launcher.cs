@@ -21,8 +21,8 @@ using Microsoft.Web.WebView2.Core;
 
 [assembly: AssemblyTitle("Yomi-Office Open Source")]
 [assembly: AssemblyProduct("Yomi-Office Open Source")]
-[assembly: AssemblyVersion("0.1.9.0")]
-[assembly: AssemblyFileVersion("0.1.9.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
 [assembly: AssemblyCompany("Yomi-Office Open Source Project")]
 [assembly: AssemblyCopyright("Open source")]
 
@@ -272,7 +272,7 @@ namespace OfficeOpenSource
 
     static class App
     {
-        public const string Version = "0.1.9";
+        public const string Version = "0.2.0";
         public static string Dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         public static string WebRoot;
         public static string DataDir;
@@ -584,6 +584,9 @@ namespace OfficeOpenSource
                     case "closing": App.LastPing = DateTime.UtcNow.AddSeconds(-15); return "{\"ok\":true}";
                     case "info": return App.Json.Serialize(new Dictionary<string, object> { { "platform", "windows" }, { "version", App.Version }, { "os", Environment.OSVersion.VersionString }, { "x64", Environment.Is64BitOperatingSystem }, { "clr", Environment.Version.ToString() }, { "portable", File.Exists(Path.Combine(App.Dir, "portable.flag")) }, { "msi", IsMsiInstall() }, { "appx", App.Dir.IndexOf("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) >= 0 }, { "dir", App.Dir } });
                     case "aiweb": return AiWeb(Str(q, "url"), Str(q, "title"));
+                    case "ai_web_status": return AiWebAsk.Status();
+                    case "ai_web_show": return AiWebAsk.Show(Str(q, "provider"), Str(q, "url"));
+                    case "ai_web_ask": return AiWebAsk.Ask(Str(q, "provider"), Str(q, "url"), Str(q, "prompt"), Int(q, "timeoutSec", 120));
                     case "clipboard": { if (q.ContainsKey("set")) { string t = Str(q, "set"); OnSta(() => { try { Clipboard.SetText(t); } catch { } return 0; }); return "{\"ok\":true}"; } string txt = OnSta(() => { try { return Clipboard.ContainsText() ? Clipboard.GetText() : ""; } catch { return ""; } }); return App.Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "text", txt } }); }
                     case "scanfiles": return ScanFiles(Str(q, "folder"));
                     case "scan_office": return ScanOffice();
@@ -902,6 +905,7 @@ namespace OfficeOpenSource
         }
         static string Str(Dictionary<string, object> q, string k) { object v; return q != null && q.TryGetValue(k, out v) && v != null ? Convert.ToString(v) : ""; }
         static bool Bool(Dictionary<string, object> q, string k) { object v; return q != null && q.TryGetValue(k, out v) && v is bool && (bool)v; }
+        static int Int(Dictionary<string, object> q, string k, int def) { object v; if (q != null && q.TryGetValue(k, out v) && v != null) { int n; if (int.TryParse(Convert.ToString(v), out n)) return n; } return def; }
 
         static T OnSta<T>(Func<T> f)
         {
@@ -960,7 +964,7 @@ namespace OfficeOpenSource
                 string nm = Path.Combine(App.Dir, "node_modules");
                 if (!Directory.Exists(nm))
                 {
-                    foreach (string rel in new[] { "..\\..\\..\\v019\\deps\\node_modules", "..\\..\\..\\v018\\deps\\node_modules", "..\\..\\deps\\node_modules" })
+                    foreach (string rel in new[] { "..\\..\\..\\v020\\deps\\node_modules", "..\\..\\..\\v019\\deps\\node_modules", "..\\..\\..\\v018\\deps\\node_modules", "..\\..\\deps\\node_modules" })
                     {
                         string cand = Path.GetFullPath(Path.Combine(App.Dir, rel));
                         if (Directory.Exists(cand)) { nm = cand; break; }
@@ -1233,6 +1237,8 @@ namespace OfficeOpenSource
         public static void Uninstall(bool silent)
         {
             if (!silent && MessageBox.Show("Gỡ cài đặt Yomi-Office Open Source?\n(Tài liệu của bạn không bị xóa.)", "Gỡ cài đặt", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            // Close any other running Yomi-Office processes (OfficeOpenSource.exe, soffice.bin, child msedgewebview2.exe) in App.Dir before deleting files
+            OfficeOpenSourceCleanup.ProcessCleanup.CloseInDirs(new[] { App.Dir }, Process.GetCurrentProcess().Id);
             try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\OfficeOpenSource.Document", false); } catch { }
             foreach (string e in Exts) try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + e + @"\OpenWithProgids", true)) if (k != null) k.DeleteValue("OfficeOpenSource.Document", false); } catch { }
             try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\App Paths\OfficeOpenSource.exe", false); } catch { }
@@ -1248,9 +1254,9 @@ namespace OfficeOpenSource
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Yomi-Office Open Source.lnk")
             })
                 try { File.Delete(f); } catch { }
-            string cmd = "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + App.Dir + "\"";
-            Process.Start(new ProcessStartInfo("cmd.exe", cmd) { WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() });
             if (!silent) MessageBox.Show("Đã gỡ cài đặt Yomi-Office Open Source.", "Gỡ cài đặt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            string cmd = "/c ping 127.0.0.1 -n 3 >nul & for /l %i in (1,1,10) do (if exist \"" + App.Dir + "\" (rmdir /s /q \"" + App.Dir + "\" >nul 2>nul & if exist \"" + App.Dir + "\" ping 127.0.0.1 -n 2 >nul))";
+            Process.Start(new ProcessStartInfo("cmd.exe", cmd) { WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() });
         }
     }
 }

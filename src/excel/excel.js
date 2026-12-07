@@ -439,6 +439,7 @@ export class ExcelDoc extends Doc {
       'ctrl+z': () => this.undo(), 'ctrl+y': () => this.redo(), 'ctrl+shift+z': () => this.redo(),
       'ctrl+c': null, 'ctrl+x': null, 'ctrl+v': null,
       'ctrl+1': () => X.formatCellsDialog(this), 'ctrl+shift+l': () => X.toggleFilter(this), 'ctrl+f': () => X.findDialog(this), 'ctrl+h': () => X.findDialog(this, true), 'ctrl+g': () => X.gotoDialog(this), 'f5': () => X.gotoDialog(this),
+      'ctrl+shift+f5': () => import('./entitycard.js').then(m => m.showEntityCard(this, this.wb.cur.sel.r, this.wb.cur.sel.c)), // v0.2.0 thẻ thực thể
       'ctrl+;': () => this.setInput(this.wb.cur.sel.r, this.wb.cur.sel.c, X.todayText()), 'ctrl+shift+;': () => this.setInput(this.wb.cur.sel.r, this.wb.cur.sel.c, X.nowTimeText()),
       'alt+=': () => X.autoSum(this, 'SUM'), 'ctrl+d': () => X.fillDir(this, 'down'), 'ctrl+r': () => X.fillDir(this, 'right'), 'ctrl+k': () => X.linkDialog(this), 'ctrl+t': () => X.formatAsTable(this), 'ctrl+l': () => X.formatAsTable(this),
       'ctrl+shift+4': () => X.setNumFmt(this, '"$"#,##0.00'), 'ctrl+shift+5': () => X.setNumFmt(this, '0%'), 'ctrl+shift+1': () => X.setNumFmt(this, '#,##0.00'), 'ctrl+shift+3': () => X.setNumFmt(this, 'dd/mm/yyyy'), 'ctrl+shift+`': () => X.setNumFmt(this, 'General'),

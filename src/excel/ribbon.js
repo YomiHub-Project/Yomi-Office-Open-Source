@@ -1,5 +1,6 @@
 import { breaksMenu, printAreaMenu } from './pages.js';
 import { h, ic, $ } from '../core/util.js';
+import { pictureToolsGroup } from '../core/picformat.js';
 import { toast, showMenu, colorPicker, dialog, promptDlg, alertDlg } from '../core/ui.js';
 import { settings } from '../core/store.js';
 import * as X from './cmds.js';
@@ -405,7 +406,13 @@ function chartDesignTab(d, o) {
   const mut = (label, fn) => d.objects.mutate(label, fn);
   return { id: 'chartdesign', label: 'Thiết kế Biểu đồ', en: 'Chart Design', contextual: true, groups: [
     { label: 'Bố trí Biểu đồ', items: [
-      { type: 'drop', big: true, label: 'Thêm Thành phần', icon: 'plus-square', menu: () => [{ label: (o.title === false ? 'Hiện' : 'Ẩn') + ' tiêu đề', run: () => mut('Tiêu đề', () => { o.title = o.title === false ? '' : false; }) }, { label: (o.legend === false ? 'Hiện' : 'Ẩn') + ' chú giải', run: () => mut('Chú giải', () => { o.legend = o.legend === false; }) }, { label: (o.labels ? 'Ẩn' : 'Hiện') + ' nhãn dữ liệu', run: () => mut('Nhãn', () => { o.labels = !o.labels; }) }] },
+      { type: 'drop', big: true, label: 'Thêm Thành phần', icon: 'plus-square', menu: () => [{ label: (o.title === false ? 'Hiện' : 'Ẩn') + ' tiêu đề', run: () => mut('Tiêu đề', () => { o.title = o.title === false ? '' : false; }) }, { label: (o.legend === false ? 'Hiện' : 'Ẩn') + ' chú giải', run: () => mut('Chú giải', () => { o.legend = o.legend === false; }) }, { label: (o.labels ? 'Ẩn' : 'Hiện') + ' nhãn dữ liệu', run: () => mut('Nhãn', () => { o.labels = !o.labels; }) },
+        // v0.2.0 (A6 dùng chung #22, P0): tiêu đề trục, đường lưới, đường xu hướng
+        { label: 'Tiêu đề trục ngang…', run: () => promptDlg('Tiêu đề trục ngang (để trống = ẩn):', o.xTitle || '', 'Tiêu đề trục').then(v => { if (v != null) mut('Tiêu đề trục', () => { o.xTitle = v; }); }) },
+        { label: 'Tiêu đề trục dọc…', run: () => promptDlg('Tiêu đề trục dọc (để trống = ẩn):', o.yTitle || '', 'Tiêu đề trục').then(v => { if (v != null) mut('Tiêu đề trục', () => { o.yTitle = v; }); }) },
+        { label: (o.grid === false ? 'Hiện' : 'Ẩn') + ' đường lưới', run: () => mut('Đường lưới', () => { o.grid = o.grid === false; }) },
+        { label: (o.trend ? 'Bỏ' : 'Thêm') + ' đường xu hướng (tuyến tính)', run: () => mut('Đường xu hướng', () => { o.trend = !o.trend; }) }] },
+      { type: 'drop', big: true, label: 'Bố cục Nhanh', icon: 'layout-template', menu: () => QUICK_LAYOUTS.map(q => ({ label: q[0], run: () => mut('Bố cục nhanh', () => Object.assign(o, q[1])) })) }, // v0.2.0
       { type: 'big', label: 'Sửa tiêu đề', icon: 'heading', run: () => promptDlg('Tiêu đề biểu đồ:', o.title || '', 'Tiêu đề').then(v => { if (v != null) mut('Tiêu đề', () => { o.title = v; }); }) }
     ] },
     { label: 'Kiểu Biểu đồ', items: [{ type: 'gallery', width: 360, items: () => [PALETTE_SETS[0], PALETTE_SETS[1], PALETTE_SETS[2], PALETTE_SETS[3], PALETTE_SETS[4]].map((p, i) => ({ title: 'Màu ' + (i + 1), preview: () => h('div.pal-prev', p.map(c => h('span', { style: { background: c } }))), active: () => JSON.stringify(o.colors) === JSON.stringify(p), run: () => mut('Màu biểu đồ', () => { o.colors = p; }) })) }] },
@@ -414,10 +421,13 @@ function chartDesignTab(d, o) {
     { label: 'Vị trí', items: [{ type: 'big', label: 'Lưu thành Ảnh', icon: 'image-down', run: () => d.objects.saveChartImage(o) }, { type: 'big', label: 'Văn bản Thay thế', icon: 'accessibility', run: () => d.objects.altText(o) }] }
   ] };
 }
+// v0.2.0: Bố cục nhanh biểu đồ (giống Quick Layout của Excel)
+const QUICK_LAYOUTS = [['Bố cục 1: Tiêu đề + chú giải phải', { title: '', legend: true, labels: false, grid: true, xTitle: '', yTitle: '', trend: false }], ['Bố cục 2: Nhãn dữ liệu, không lưới', { title: '', legend: true, labels: true, grid: false, xTitle: '', yTitle: '' }], ['Bố cục 3: Tiêu đề trục', { title: '', legend: true, labels: false, grid: true, xTitle: 'Danh mục', yTitle: 'Giá trị' }], ['Bố cục 4: Tối giản (không tiêu đề, không chú giải)', { title: false, legend: false, labels: false, grid: false }], ['Bố cục 5: Phân tích (xu hướng + nhãn)', { title: '', legend: true, labels: true, grid: true, trend: true }]];
 const PALETTE_SETS = [['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47'], ['#0F6CBD', '#8764B8', '#00B7C3', '#E3008C', '#FFB900', '#107C10'], ['#1F3864', '#2E75B5', '#9DC3E6', '#BDD7EE', '#DEEBF7', '#5B9BD5'], ['#C00000', '#FF0000', '#FFC000', '#FFFF00', '#92D050', '#00B050'], ['#404040', '#7F7F7F', '#A6A6A6', '#BFBFBF', '#D9D9D9', '#595959']];
 function pictureTab(d, o) {
   const mut = (label, fn) => d.objects.mutate(label, fn);
   return { id: 'picformat', label: 'Định dạng Ảnh', en: 'Picture Format', contextual: true, groups: [
+    pictureToolsGroup(() => o, mut), // v0.2.0: Cắt / Nén / Xóa nền / Đổi / Đặt lại / Kích thước (A6 #20, P0)
     { label: 'Điều chỉnh', items: [{ type: 'drop', big: true, label: 'Hiệu ứng', icon: 'wand', menu: () => [['none', 'Không'], ['grayscale(1)', 'Đen trắng'], ['sepia(1)', 'Nâu cổ điển'], ['brightness(1.2)', 'Sáng hơn'], ['contrast(1.3)', 'Tương phản cao'], ['blur(2px)', 'Làm mờ']].map(x => ({ label: x[1], run: () => mut('Hiệu ứng ảnh', () => { o.filter = x[0] === 'none' ? null : x[0]; }) })) }] },
     { label: 'Kiểu Ảnh', items: [{ type: 'drop', big: true, label: 'Viền Ảnh', icon: 'square', menu: () => [['', 'Không viền'], ['1px solid #000', 'Mảnh đen'], ['3px solid #fff', 'Khung trắng'], ['4px solid #4472c4', 'Khung xanh'], ['6px double #7f7f7f', 'Khung kép']].map(x => ({ label: x[1], run: () => mut('Viền ảnh', () => { o.border = x[0] || null; }) })) }] },
     { label: 'Trợ năng', items: [{ type: 'big', label: 'Văn bản Thay thế', icon: 'accessibility', run: () => d.objects.altText(o) }] },

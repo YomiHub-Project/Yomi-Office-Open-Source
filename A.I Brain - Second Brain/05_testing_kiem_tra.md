@@ -15,3 +15,9 @@
 ## Tiêu chí
 - Mỗi mục sheet có ít nhất 1 bằng chứng: PASS selftest, ảnh, hoặc log.
 - Không ghi "đạt" khi chỉ build được; ghi rõ chưa thử ở đâu.
+
+## v0.2.0
+- `v020\test\run_selftest.py <dist> <port> [ảnh.png]`: chạy `#selftest` trong Chromium headless (Playwright) trên máy ảo Claude — in dòng `OOSTEST`, chụp ảnh. Bản 07/12: 76/77.
+- `v020\test\mk_macro.py`: tạo tệp macro công khai bằng chính ứng dụng.
+- `test_android_v020.ps1`: máy thật quay video bằng `adb shell screenrecord` từng đoạn 175 s (sửa lỗi scrcpy 0 MB của v0.1.9).
+- Tệp thử UI: `v020\test\files\v020_outline_entity.xlsx`, `v020_anim_roundrect.pptx` (mở bằng `#openurl=_t/<tệp>` qua `static_srv.js`).

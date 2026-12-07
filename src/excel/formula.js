@@ -481,7 +481,9 @@ export class Calc {
         for (let r = 0; r < rows; r++) {
           const row = [];
           for (let c = 0; c < cols; c++) {
-            const a2 = args.map((v, i) => shapeIdx.indexOf(i) >= 0 ? ((v[v.length === 1 ? 0 : r] || [])[v[0].length === 1 ? 0 : c]) : v);
+            let outside = false; // v0.2.0: vị trí nằm ngoài kích thước của một mảng đối số (vd {1,2}+{1,2,3}) → #N/A như Excel
+            const a2 = args.map((v, i) => { if (shapeIdx.indexOf(i) < 0) return v; const z = (v[v.length === 1 ? 0 : r] || [])[v[0].length === 1 ? 0 : c]; if (z === undefined) outside = true; return z; });
+            if (outside) { row.push(E.NA); continue; }
             try { row.push(def.f(a2, ctx, this)); } catch (e) { row.push(e instanceof Err ? e : E.VALUE); }
           }
           out.push(row);
