@@ -591,3 +591,12 @@ body.dex-tiled-window #app {
   justify-content: space-between;
   padding: 0 16px;
 }
+
+/* v0.2.1: bàn rê chỉ chiếm nửa dưới để còn thấy con trỏ và tài liệu */
+.dex-trackpad-overlay { top: auto; height: 44%; min-height: 230px; box-shadow: 0 -4px 18px rgba(0,0,0,.35); }
+.dex-trackpad-btn-row { height: 54px; }
+.dex-trackpad-btn.on { background: #c50f1f; }
+.dex-cursor { position: fixed; width: 0; height: 0; z-index: 100001; pointer-events: none; border-left: 15px solid #111; border-bottom: 15px solid transparent; margin: 0; -webkit-filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+.dex-trackpad-header .btn { color: #f8fafc; background: #334155; border-color: #475569; min-width: 0; padding: 3px 8px; margin-left: 4px; }
+.dex-trackpad-header .btn.primary { background: #0f6cbd; }
+.dex-trackpad-header > div { white-space: nowrap; }

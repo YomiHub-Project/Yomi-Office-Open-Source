@@ -2,8 +2,8 @@
 // Tồn đọng v0.1.9 (chỉ có hiệu ứng xuất hiện). Mô hình:
 //   o.anim      = kiểu xuất hiện (giữ tương thích v0.0.7–v0.1.9), o.animEmph / o.animExit / o.animPath = kiểu nhấn mạnh / thoát / đường chuyển động
 //   o.animPathD = chuỗi đường đi gốc của PowerPoint (pathCustom, tọa độ tương đối theo kích thước slide: "M 0 0 L 0.25 0.1 E")
-//   o.animStart = 'click' | 'with' | 'after', o.animDur = giây (dùng chung cho các hiệu ứng của đối tượng nếu hiệu ứng không có thời lượng riêng)
-//   s.animOrder = [[idĐốiTượng, 'entr'|'emph'|'exit'|'path', start?, dur?], …] thứ tự phát (đọc từ <p:timing>, hoặc thứ tự người dùng thêm)
+//   o.animStart = 'click' | 'with' | 'after', o.animDur = giây, o.animDelay = giây trễ
+//   s.animOrder = [[idĐốiTượng, 'entr'|'emph'|'exit'|'path', start?, dur?, delay?], …] thứ tự phát (đọc từ <p:timing>, hoặc thứ tự người dùng thêm)
 export const EFFECTS = {
   entr: [['fadeIn', 'Mờ dần vào'], ['appear', 'Hiện ra'], ['flyLeft', 'Bay vào từ trái'], ['flyBottom', 'Bay vào từ dưới'], ['zoomIn', 'Phóng to'], ['bounce', 'Nảy'], ['spin', 'Xoay vào'], ['wipeIn', 'Lau vào']],
   emph: [['pulse', 'Nhịp đập'], ['growShrink', 'Phóng to/Thu nhỏ'], ['spinEmph', 'Xoay tròn'], ['teeter', 'Lắc lư'], ['blink', 'Nhấp nháy']],
@@ -21,10 +21,21 @@ export const PATHS = { pathRight: 'M 0 0 L 0.25 0 E', pathLeft: 'M 0 0 L -0.25 0
 // Thứ tự phát của một slide: dùng s.animOrder nếu hợp lệ, phần còn thiếu bổ sung theo thứ tự đối tượng (xuất hiện → đường → nhấn mạnh → thoát)
 export function sequence(s) {
   const out = []; const seen = {};
-  const push = (o, cls, start, dur) => { const k = o.id + '|' + cls; if (seen[k] || !o[FIELD[cls]]) return; seen[k] = 1; out.push({ o, cls, type: o[FIELD[cls]], start: start || o.animStart || 'click', dur: dur || o.animDur || null }); };
-  (s.animOrder || []).forEach(a => { const o = s.objects.find(x => x.id === a[0]); if (o) push(o, a[1], a[2], a[3]); });
-  s.objects.forEach(o => ['entr', 'path', 'emph', 'exit'].forEach(cls => push(o, cls, o.animStart)));
+  const push = (o, cls, start, dur, delay) => { const k = o.id + '|' + cls; if (seen[k] || !o[FIELD[cls]]) return; seen[k] = 1; const dVal = delay != null ? +delay : (o.animDelay != null ? +o.animDelay : 0); out.push({ o, cls, type: o[FIELD[cls]], start: start || o.animStart || 'click', dur: dur || o.animDur || null, delay: dVal > 0 ? dVal : 0 }); };
+  (s.animOrder || []).forEach(a => { const o = s.objects.find(x => x.id === a[0]); if (o) push(o, a[1], a[2], a[3], a[4]); });
+  s.objects.forEach(o => ['entr', 'path', 'emph', 'exit'].forEach(cls => push(o, cls, o.animStart, o.animDur, o.animDelay)));
   return out;
+}
+// v0.2.1 (#11): Di chuyển hiệu ứng thứ idx lên sớm hơn (delta < 0) hoặc muộn hơn (delta > 0) trong s.animOrder
+export function moveOrder(s, idx, delta) {
+  const seq = sequence(s);
+  if (!seq.length) return false;
+  const to = idx + delta;
+  if (idx < 0 || idx >= seq.length || to < 0 || to >= seq.length || idx === to) return false;
+  s.animOrder = seq.map(a => [a.o.id, a.cls, a.start || 'click', a.dur != null ? a.dur : null, a.delay || 0]);
+  const item = s.animOrder.splice(idx, 1)[0];
+  s.animOrder.splice(to, 0, item);
+  return true;
 }
 // Đặt/xóa một hiệu ứng (giao diện Ribbon). type null = xóa.
 export function setEffect(s, o, cls, type) {
@@ -39,7 +50,17 @@ export function setEffect(s, o, cls, type) {
 // ---------------------------------------------------------------- ĐỌC <p:timing>
 // không phụ thuộc tiền tố namespace (p:, a:) — giống pptx.js
 const at = (el, n) => { if (!el || !el.attributes) return null; for (let i = 0; i < el.attributes.length; i++) if (el.attributes[i].localName === n) return el.attributes[i].value; return null; };
+const kid = (el, n) => { if (!el) return null; for (let c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 1 && c.localName === n) return c; return null; };
 const kids = (el, n) => el ? Array.prototype.slice.call(el.getElementsByTagNameNS('*', n)) : [];
+function directDelayMs(ct) {
+  const scl = kid(ct, 'stCondLst');
+  const cond = scl ? kid(scl, 'cond') : null;
+  if (!cond) return 0;
+  const v = at(cond, 'delay');
+  if (!v || v === 'indefinite') return 0;
+  const n = parseInt(v, 10);
+  return isNaN(n) || n < 0 ? 0 : n;
+}
 function entrOf(id, sub) { if (id === 1) return 'appear'; if (id === 2) return sub === 8 ? 'flyLeft' : 'flyBottom'; if (id === 22) return 'wipeIn'; if (id === 53 || id === 23 || id === 31) return 'zoomIn'; if (id === 26) return 'bounce'; if (id === 21 || id === 8) return 'spin'; return 'fadeIn'; }
 function exitOf(id, sub) { if (id === 1) return 'disappear'; if (id === 2) return sub === 8 ? 'flyOutLeft' : 'flyOutBottom'; if (id === 53 || id === 23 || id === 31) return 'zoomOut'; return 'fadeOut'; }
 function emphOf(ct) {
@@ -53,16 +74,25 @@ function pathOf(ct) { const m = kids(ct, 'animMotion')[0]; const d = m ? (at(m, 
 export function readTiming(doc, s) {
   const order = []; const byId = {};
   s.objects.forEach(o => { if (o._spid) byId[o._spid] = o; if (!o.id) o.id = 'o' + Math.random().toString(36).slice(2, 9); });
+  let groupEndMs = 0;
   kids(doc, 'cTn').forEach(ct => {
     const cls = at(ct, 'presetClass'); if (!FIELD[cls] && cls !== 'emph') return;
     const tg = kids(ct, 'spTgt')[0]; const o = tg && byId[at(tg, 'spid')]; if (!o) return;
     const id = +at(ct, 'presetID'), sub = +at(ct, 'presetSubtype');
     let type; if (cls === 'entr') type = entrOf(id, sub); else if (cls === 'exit') type = exitOf(id, sub); else if (cls === 'emph') type = emphOf(ct); else { const p = pathOf(ct); type = p.type; if (p.d && type === 'pathCustom') o.animPathD = p.d; }
-    if (o[FIELD[cls]] && order.some(a => a[0] === o.id && a[1] === cls)) return; // mỗi đối tượng giữ 1 hiệu ứng mỗi nhóm
+    if (o[FIELD[cls]] && order.some(a => a[0] === o.id && a[1] === cls)) return;
     o[FIELD[cls]] = type;
     const nt = at(ct, 'nodeType'); const start = nt === 'withEffect' ? 'with' : nt === 'afterEffect' ? 'after' : 'click';
-    const cts = kids(ct, 'cTn'); const beh = cts.map(x => +at(x, 'dur') * (at(x, 'autoRev') === '1' && !at(x, 'repeatCount') ? 2 : 1)).filter(x => x > 1); const dur = beh.length ? Math.max.apply(null, beh) / 1000 : null; // autoRev = chạy tới rồi chạy lùi → thời lượng gấp đôi
-    order.push([o.id, cls, start, dur]);
+    const cts = kids(ct, 'cTn'); const beh = cts.map(x => +at(x, 'dur') * (at(x, 'autoRev') === '1' && !at(x, 'repeatCount') ? 2 : 1)).filter(x => x > 1); const dur = beh.length ? Math.max.apply(null, beh) / 1000 : null;
+    const durMs = Math.round((dur || 0.5) * 1000);
+    const rawDelayMs = directDelayMs(ct);
+    if (start === 'click') groupEndMs = 0;
+    const extraMs = start === 'after' ? Math.max(0, rawDelayMs - groupEndMs) : rawDelayMs;
+    const delaySec = Math.round(extraMs) / 1000;
+    if (start !== 'with') groupEndMs = rawDelayMs + durMs;
+    else groupEndMs = Math.max(groupEndMs, rawDelayMs + durMs);
+    if (delaySec > 0 && o.animDelay == null) o.animDelay = delaySec;
+    order.push([o.id, cls, start, dur, delaySec]);
   });
   if (order.length) s.animOrder = order;
   return order.length;
@@ -81,7 +111,7 @@ export function writeTiming(list) {
   const pars = clicks.map(group => {
     const c0 = n; n += 2; let t = 0;
     const effs = group.map(a => {
-      const ms = Math.round((a.dur || 0.5) * 1000), c = n; n += 6; const delay = a.start === 'after' ? t : 0; if (a.start !== 'with') t = delay + ms;
+      const ms = Math.round((a.dur || 0.5) * 1000), c = n; n += 6; const extraDelay = Math.max(0, Math.round((a.delay || 0) * 1000)); const delay = (a.start === 'after' ? t : 0) + extraDelay; if (a.start !== 'with') t = delay + ms; else t = Math.max(t, delay + ms);
       let pid = 10, sub = 0, body = '';
       if (a.cls === 'entr') {
         const E = { fadeIn: [10, 0], appear: [1, 0], flyLeft: [2, 8], flyBottom: [2, 4], wipeIn: [22, 4], zoomIn: [53, 16], bounce: [26, 0], spin: [21, 1] }[a.type] || [10, 0]; pid = E[0]; sub = E[1];
@@ -122,10 +152,16 @@ export function clickSteps(seq) { const steps = []; seq.forEach((a, i) => { if (
 function endPoint(d, SW, SH) { const nums = String(d || '').replace(/[A-Za-z]/g, ' ').trim().split(/\s+/).map(Number).filter(x => !isNaN(x)); if (nums.length < 2) return [0, 0]; return [nums[nums.length - 2] * SW, nums[nums.length - 1] * SH]; }
 // Phát một bước: elOf(o) trả phần tử DOM của đối tượng. Trả thời gian (ms) của bước.
 export function playStep(step, elOf, SW, SH) {
-  let t = 0, total = 0;
+  let t = 0, prevStart = 0, total = 0;
   step.forEach(a => {
-    const el = elOf(a.o); if (!el) return; const ms = Math.round((a.dur || 0.5) * 1000); const delay = a.start === 'after' ? t : a.start === 'with' ? Math.max(0, t - ms) : 0;
-    if (a.start !== 'with') t = delay + ms; total = Math.max(total, delay + ms);
+    const el = elOf(a.o); if (!el) return;
+    const ms = Math.round((a.dur || 0.5) * 1000);
+    const extraDelay = Math.max(0, Math.round((a.delay || 0) * 1000));
+    const base = a.start === 'after' ? t : a.start === 'with' ? prevStart : 0;
+    const delay = base + extraDelay;
+    prevStart = delay;
+    if (a.start !== 'with') t = delay + ms; else t = Math.max(t, delay + ms);
+    total = Math.max(total, delay + ms);
     setTimeout(() => {
       el.style.webkitAnimationDuration = el.style.animationDuration = ms + 'ms';
       if (a.cls === 'entr') { el.style.opacity = ''; el.style.visibility = ''; restart(el, 'anim-' + a.type); }

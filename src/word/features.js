@@ -1,9 +1,11 @@
 // Word v0.2.0 features: P0 (#11, #23, #30, #31) + P1 (#2, #4, #6, #12, Captions/LOF, Track Changes, Compare, Mail Merge)
+import { mergeEmail, mergeLabels } from './mail021.js';
 import { h, ic, esc, $, $$, uid, clamp, utf8Decode, extOf } from '../core/util.js';
 import { toast, showMenu, dialog, promptDlg, confirmDlg, formDlg, colorPicker } from '../core/ui.js';
 import { settings } from '../core/store.js';
 import Host from '../core/host.js';
 import { readDocx, mdToHtml } from './docx.js';
+import { ensureWord2Styles, evalMergeRule } from './features2.js';
 
 const PX_PER_CM = 96 / 2.54;
 const ec = (cmd, val) => { try { document.execCommand(cmd, false, val); } catch (e) {} };
@@ -42,6 +44,7 @@ function selBlks(doc) {
 
 // ================================================================ CSS INJECTION (Android 6 Chrome 44 safe)
 export function ensureWordStyles() {
+  ensureWord2Styles();
   if (typeof document === 'undefined' || document.getElementById('wd-v020-style')) return;
   const css = [
     '.wd-rb-spin-wrap{display:-webkit-box;display:flex;-webkit-box-align:center;align-items:center;height:24px;margin:0 4px 1px 0}',
@@ -840,7 +843,7 @@ export function applyCustomOrBuiltInStyle(doc, name, builtInStyles, applyBuiltIn
   if (!cs) return applyBuiltIn(doc, name);
   undoCmd(doc, 'Áp dụng kiểu ' + name, () => {
     selBlks(doc).forEach(b => {
-      b.className = '';
+      b.className = ''; b.removeAttribute('data-ps');
       b.setAttribute('data-style', cs.name);
     });
     syncCustomStylesCss(doc);
@@ -1516,8 +1519,25 @@ function applyMergeRecordToDom(doc, rec) {
       f = m ? m[1] : sp.textContent.replace(/[«»]/g, '').trim();
       sp.setAttribute('data-mf', f);
     }
-    if (rec) sp.textContent = rec[f] != null ? String(rec[f]) : '';
+    const mapped = (doc._fieldMap && doc._fieldMap[f]) ? doc._fieldMap[f] : f;
+    if (rec) sp.textContent = rec[mapped] != null ? String(rec[mapped]) : (rec[f] != null ? String(rec[f]) : '');
     else sp.textContent = '«' + f + '»';
+  });
+  const rules = $$('.wd-mergerule', doc.body);
+  rules.forEach(sp => {
+    if (rec) {
+      if (!sp.getAttribute('data-orig-disp')) sp.setAttribute('data-orig-disp', sp.textContent || '');
+      const rule = {
+        field: sp.getAttribute('data-rule-field') || '',
+        op: sp.getAttribute('data-rule-op') || 'eq',
+        value: sp.getAttribute('data-rule-val') || '',
+        thenText: sp.getAttribute('data-rule-then') || '',
+        elseText: sp.getAttribute('data-rule-else') || ''
+      };
+      sp.textContent = evalMergeRule(rule, rec, doc._fieldMap);
+    } else if (sp.getAttribute('data-orig-disp')) {
+      sp.textContent = sp.getAttribute('data-orig-disp');
+    }
   });
 }
 export function toggleMergePreview(doc, force) {
@@ -1618,13 +1638,32 @@ export function mergeFinishFiltered(doc) {
   if (!recs.length) return toast('Chọn người nhận và tích chọn ít nhất 1 dòng trước', 'err');
   if (doc._mergePreview) toggleMergePreview(doc, false);
   const tmpl = doc.body.innerHTML;
-  let out = '';
-  recs.forEach((row, i) => {
-    let html = tmpl;
+  const fill = (tmpl, row) => {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = tmpl;
+    $$('.wd-mergerule', tmp).forEach(sp => {
+      const rule = {
+        field: sp.getAttribute('data-rule-field') || '',
+        op: sp.getAttribute('data-rule-op') || 'eq',
+        value: sp.getAttribute('data-rule-val') || '',
+        thenText: sp.getAttribute('data-rule-then') || '',
+        elseText: sp.getAttribute('data-rule-else') || ''
+      };
+      sp.parentNode.replaceChild(document.createTextNode(evalMergeRule(rule, row, doc._fieldMap)), sp);
+    });
+    $$('.wd-mergefield', tmp).forEach(sp => {
+      const f = sp.getAttribute('data-mf') || (sp.textContent || '').replace(/[«»]/g, '').trim();
+      const mapped = (doc._fieldMap && doc._fieldMap[f]) ? doc._fieldMap[f] : f;
+      const val = row[mapped] != null ? String(row[mapped]) : (row[f] != null ? String(row[f]) : '');
+      sp.parentNode.replaceChild(document.createTextNode(val), sp);
+    });
+    let html = tmp.innerHTML;
     (doc._mergeFields || []).forEach(f => { html = html.split('«' + f + '»').join(esc(row[f] || '')); });
-    html = html.replace(/<span[^>]*class="[^"]*wd-mergefield[^"]*"[^>]*>([^<]*)<\/span>/g, '$1');
-    out += html + (i < recs.length - 1 ? '<div class="wd-pagebreak"></div>' : '');
-  });
+    return html;
+  };
+  if (doc._mergeType === 'email') return mergeEmail(doc, recs, fill);
+  let out = (doc._mergeType === 'labels' && mergeLabels(doc, recs, fill)) || '';
+  if (!out) recs.forEach((row, i) => { out += fill(tmpl, row) + (i < recs.length - 1 ? '<div class="wd-pagebreak"></div>' : ''); });
   undoCmd(doc, 'Trộn thư', () => { doc.body.innerHTML = out; });
   toast('Đã trộn ' + recs.length + ' thư', 'ok');
 }

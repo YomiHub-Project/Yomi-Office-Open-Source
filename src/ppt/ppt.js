@@ -29,15 +29,15 @@ export class PptDoc extends Doc {
   }
   async load(bytes, ext) {
     if (ext === 'xml') { const { flatOpcToZip } = await import('../formats/extra.js'); bytes = await flatOpcToZip(new TextDecoder('utf-8').decode(bytes)); ext = 'pptx'; }
-    if (ext === 'pptx' || ext === 'potx' || ext === 'pptm' || ext === 'ppsx' || ext === 'ppsm') { const r = await readPptx(bytes); this.slides = r.slides; this.theme = r.theme || THEMES[0]; this.ratio = r.ratio || '16:9'; if (r.vba) this.vba = r.vba; }
+    if (ext === 'pptx' || ext === 'potx' || ext === 'pptm' || ext === 'ppsx' || ext === 'ppsm') { const r = await readPptx(bytes); this.slides = r.slides; this.theme = r.theme || THEMES[0]; this.ratio = r.ratio || '16:9'; if (r.vba) this.vba = r.vba; if (r.showOpts) { this.showOpts = r.showOpts; this._showOpts = r.showOpts; this.useTimings = r.showOpts.useTimings; } this.pg = r.pg; this.customShows = r.customShows; Object.defineProperty(this, '_pkg', { value: r.pkg, writable: true, configurable: true, enumerable: false }); }
     else if (ext === 'ppt' || ext === 'pps' || ext === 'pot') { const { readPpt } = await import('../formats/legacy.js'); const list = readPpt(bytes); this.slides = list.map((texts, i) => { const s = blankSlide(i === 0 ? 'title' : 'content'); s.objects[0].html = esc(texts[0] || ''); if (s.objects[1]) s.objects[1].html = texts.slice(1).map(t => '<div>' + esc(t).replace(/\n/g, '<br>') + '</div>').join(''); return s; }); this.theme = THEMES[0]; }
     else if (ext === 'odp' || ext === 'otp') { const { readOdp } = await import('../formats/odf.js'); const r = await readOdp(bytes, SW, SH, blankSlide); this.slides = r.slides; this.theme = THEMES[0]; this.ratio = '16:9'; }
     else { const t = new TextDecoder().decode(bytes); this.slides = P.outlineToSlides(t); }
     if (!this.slides.length) this.slides = [blankSlide('title')];
     this.afterLoad();
   }
-  async restore(native) { this.slides = native.slides; this.theme = native.theme || THEMES[0]; this.ratio = native.ratio; this.afterLoad(); }
-  snapshot() { return { slides: this.slides, theme: this.theme, ratio: this.ratio }; }
+  async restore(native) { this.slides = native.slides; this.theme = native.theme || THEMES[0]; this.ratio = native.ratio; if (native.pg) this.pg = native.pg; if (native.customShows) this.customShows = native.customShows; if (native.showOpts) { this.showOpts = native.showOpts; this._showOpts = native.showOpts; } this.afterLoad(); }
+  snapshot() { return { slides: this.slides, theme: this.theme, ratio: this.ratio, showOpts: this.showOpts || this._showOpts || null, pg: this.pg || null, customShows: this.customShows || null }; }
   afterLoad() { this.cur = 0; this.renderThumbs(); this.renderSlide(); this.pushHistory(true); }
   canSaveExt(ext) { return ['pptx', 'odp', 'potx', 'ppsx', 'xml'].indexOf(ext) >= 0; }
   saveFormats() { return [['pptx', 'Bản trình bày PowerPoint', 'presentation'], ['pptm', 'Bản trình bày có Macro (*.pptm)', 'square-code'], ['pdf-print', 'PDF (qua In)', 'file-type'], ['html', 'Trình chiếu HTML', 'globe'], ['md', 'Dàn ý Markdown', 'hash'], ['png', 'Ảnh PNG (slide hiện tại)', 'image'], ['odp', 'Trình chiếu OpenDocument (*.odp)', 'presentation'], ['potx', 'Mẫu PowerPoint (*.potx)', 'file-plus'], ['ppsx', 'Trình chiếu PowerPoint (*.ppsx) — mở là chiếu', 'play'], ['xml', 'Bản trình bày PowerPoint XML (*.xml)', 'file-code'], ['rtf', 'Dàn ý / RTF (*.rtf)', 'file-text'], ['jpg', 'Ảnh JPEG (slide hiện tại)', 'image'], ['video', 'Video trình chiếu (*.webm / *.mp4)', 'film', 'webm']]; }
@@ -104,6 +104,7 @@ export class PptDoc extends Doc {
     this.slides.forEach((s, i) => {
       const th = h('div.pp-thumb' + (i === this.cur ? '.on' : '') + (this.sel.indexOf(i) >= 0 ? '.msel' : ''), { draggable: 'true', dataset: { i } }, h('span.pp-thumb-no', i + 1));
       const mini = h('div.pp-mini'); P.renderSlideInto(this, s, mini, 0.148); th.appendChild(mini);
+      if (s.section) this.thumbs.appendChild(h('div.pp-sec', { style: { font: '600 12px sans-serif', padding: '8px 6px 2px', opacity: 0.8 } }, '▾ ' + s.section)); if (s.hidden) { th.style.opacity = 0.45; th.title = 'Trang ẩn'; }
       if (s.transition) th.appendChild(h('span.pp-thumb-tr', { title: 'Có hiệu ứng chuyển tiếp' }, ic('star', 11)));
       th.addEventListener('click', e => { if (e.ctrlKey || e.metaKey) { const k = this.sel.indexOf(i); if (k >= 0) this.sel.splice(k, 1); else this.sel.push(i); } else this.sel = [i]; this.goto(i); });
       th.addEventListener('contextmenu', e => { if (this.sel.indexOf(i) < 0) this.sel = [i]; this.goto(i); contextMenu(e, P.slideMenu(this)); });
@@ -124,13 +125,14 @@ export class PptDoc extends Doc {
     this.canvas.appendChild(this._inkSvg); this.canvas.appendChild(this._inkCatch);
     this.renderInk();
     const so = this.selectedObj; if (so && s.objects.indexOf(so) >= 0) { const se = this.canvas.querySelector('[data-id="' + so.id + '"]'); if (se) { se.classList.add('sel'); P.addHandles(se); } } else if (so) this.selectedObj = null;
+    P.applyGridOverlay(this);
     this.notesEl.innerHTML = s.notes || '';
     this.sbSlideNo.textContent = 'Trang chiếu ' + (this.cur + 1) + ' / ' + this.slides.length;
     this.sbTheme.textContent = this.theme.name;
     this.fit(this.zoom !== 100 && this._userZoom ? this.zoom : undefined);
   }
-  goto(i) { if (i < 0 || i >= this.slides.length) return; this.cur = clamp(i, 0, this.slides.length - 1); this.selectedObj = null; this.renderThumbs(); this.renderSlide(); this.onSelection(); const th = this.thumbs.children[this.cur]; if (th) th.scrollIntoView({ block: 'nearest' }); }
-  onSelection() { if (this.ribbon) this.ribbon.refresh(); this.updateContextualTabs(); }
+  goto(i) { if (i < 0 || i >= this.slides.length) return; this.cur = clamp(i, 0, this.slides.length - 1); this.selectedObj = null; this.renderThumbs(); this.renderSlide(); this.onSelection(); P.refreshOutlineView(this); const th = this.thumbs.children[this.cur]; if (th) th.scrollIntoView({ block: 'nearest' }); }
+  onSelection() { if (this.ribbon) this.ribbon.refresh(); this.updateContextualTabs(); P.refreshFormatPane(this); }
   refreshUi() { if (this.ribbon) this.ribbon.refresh(); }
   updateContextualTabs() { const o = this.selectedObj; const key = o ? o.type : ''; if (this._ctxKey !== key && this.ribbon) { this._ctxKey = key; this.ribbon.def = this.ribbonDef(); this.ribbon.renderTabs(); if (!this.ribbon.def.tabs.find(t => t.id === this.ribbon.cur)) this.ribbon.select('home'); } }
 

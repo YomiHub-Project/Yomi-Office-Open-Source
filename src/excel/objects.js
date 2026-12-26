@@ -6,10 +6,11 @@ import { rangeAddr, parseRangeAddr } from './model.js';
 import { InkTool, renderInk } from '../core/ink.js';
 import { shapeSvg, SHAPES } from '../core/shapes.js';
 import Host from '../core/host.js';
+import { renderSlicerEl } from './features021.js';
 
 export class Objects {
   constructor(doc) {
-    this.doc = doc; this.selected = null;
+    this.doc = doc; this.selected = null; this.selectedIds = [];
     this.inner = h('div.xl-objs-inner');
     this.inkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); this.inkSvg.setAttribute('class', 'xl-ink');
     this.inner.appendChild(this.inkSvg);
@@ -32,7 +33,7 @@ export class Objects {
   render() {
     const z = this.doc.grid.z;
     Array.prototype.slice.call(this.inner.querySelectorAll('.xl-obj')).forEach(e => e.parentNode.removeChild(e));
-    this.list.forEach(o => this.inner.appendChild(this.renderObj(o, z)));
+    this.list.forEach(o => { if (!o.hidden) this.inner.appendChild(this.renderObj(o, z)); });
     this.renderInk();
     this.doc.grid.positionObjects();
   }
@@ -45,9 +46,15 @@ export class Objects {
     const body = h('div.xl-obj-body'); el.appendChild(body);
     if (o.type === 'chart') this.drawChart(o, body, z);
     else if (o.type === 'image') { const img = h('img', { src: o.src, alt: o.alt || '', draggable: false }); img.style.width = '100%'; img.style.height = '100%'; if (o.crop) img.style.objectFit = 'cover'; body.appendChild(img); if (o.border) body.style.border = o.border; }
-    else if (o.type === 'shape') { body.innerHTML = shapeSvg(o.shape, o.w * z, o.h * z, o.fill || '#4472c4', o.stroke || '#2f528f', o.strokeW || 1.5); if (o.text) body.appendChild(h('div.xl-shape-text', { style: { color: o.color || '#fff' } }, o.text)); }
+    else if (o.type === 'shape') { body.innerHTML = shapeSvg(o.shape, o.w * z, o.h * z, o.fill || '#4472c4', o.stroke || '#2f528f', o.strokeW || 1.5); if (o.text) body.appendChild(h('div.xl-shape-text', { style: { color: o.color || '#fff', fontSize: (o.sz || (o.fontSize || 14.67) * 0.75) * 1.333 * z + 'px', fontWeight: o.b ? 'bold' : '', fontFamily: o.font || '', whiteSpace: 'pre-wrap', textAlign: o.align || 'center', justifyContent: o.align === 'left' ? 'flex-start' : o.align === 'right' ? 'flex-end' : 'center' } }, o.text)); }
     else if (o.type === 'textbox') { const t = h('div.xl-tb', { style: { fontSize: (o.sz || 11) * 1.333 * z + 'px', color: o.color || '#000', background: o.fill || '#fff', border: o.noBorder ? '0' : '1px solid #bfbfbf', textAlign: o.align || 'left', fontWeight: o.b ? 'bold' : '', fontFamily: o.font || '' } }); t.textContent = o.text || ''; if (o.wordart) { t.style.background = 'transparent'; t.style.border = '0'; t.style.color = o.color || '#4472c4'; t.style.fontWeight = 'bold'; t.style.textShadow = '2px 2px 3px rgba(0,0,0,.35)'; t.style.fontSize = (o.sz || 32) * 1.333 * z + 'px'; } body.appendChild(t); }
     else if (o.type === 'equation') { const t = h('div.xl-eq'); t.style.fontSize = 16 * z + 'px'; body.appendChild(t); KaTeX().then(k => { try { k.render(o.latex || '', t, { throwOnError: false, displayMode: true }); } catch (e) { t.textContent = o.latex; } }); }
+    else if (o.type === 'slicer' || o.type === 'timeline') { body.appendChild(renderSlicerEl(this.doc, o, z)); }
+    else if (o.type === 'group' && Array.isArray(o.children)) {
+      const grpWrap = h('div', { style: { position: 'relative', width: '100%', height: '100%' } });
+      o.children.forEach(ch => { if (!ch.hidden) grpWrap.appendChild(this.renderObj(ch, z)); });
+      body.appendChild(grpWrap);
+    }
     // handles
     if (this.selected === o) ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].forEach(d => { const hd = h('div.xl-h.h-' + d, { dataset: { d } }); el.appendChild(hd); });
     this.bindObj(el, o);
@@ -61,6 +68,7 @@ export class Objects {
       const editing = el.querySelector('[contenteditable=true]'); if (editing && editing.contains(e.target)) return;
       if (this.doc.grid.editing) this.doc.grid.commit();
       if (this.selected !== o) { this.select(o); return; }
+      if (o.locked) return;
       e.preventDefault();
       const touch = e.type === 'touchstart'; const p0 = touch ? e.touches[0] : e; const z = this.doc.grid.z;
       const d = e.target.getAttribute && e.target.getAttribute('data-d');
@@ -92,8 +100,8 @@ export class Objects {
     this.doc.redoStack = []; this.doc.markDirty();
   }
   mutate(label, fn) { const before = JSON.stringify(this.list); fn(); this.pushUndo(label, before, JSON.stringify(this.list)); this.render(); this.doc.onSelection(); }
-  select(o) { this.selected = o; this.render(); this.doc.updateContextualTabs(); if (this.doc.ribbon) { const ctx = o.type === 'chart' ? 'chartdesign' : o.type === 'image' ? 'picformat' : 'shapeformat'; this.doc.ribbon.select(ctx); } }
-  deselect() { if (!this.selected) return; this.selected = null; this.render(); this.doc.updateContextualTabs(); }
+  select(o) { this.selected = o; this.selectedIds = o ? [o.id] : []; this.render(); this.doc.updateContextualTabs(); if (this.doc.ribbon && o && (o.type === 'chart' || o.type === 'image' || o.type === 'shape' || o.type === 'textbox')) { const ctx = o.type === 'chart' ? 'chartdesign' : o.type === 'image' ? 'picformat' : 'shapeformat'; this.doc.ribbon.select(ctx); } }
+  deselect() { if (!this.selected) return; this.selected = null; this.selectedIds = []; this.render(); this.doc.updateContextualTabs(); }
   selectAll() { if (this.list.length) this.select(this.list[0]); }
   onKey(e) {
     if (!this.selected || this.doc.shell.cur !== this.doc) return;

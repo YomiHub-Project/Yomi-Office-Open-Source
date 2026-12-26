@@ -256,6 +256,7 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
     @Override protected void onPause() { super.onPause(); web.evaluateJavascript("window.OOS && OOS.flushAutosave && OOS.flushAutosave()", null); }
     @Override protected void onDestroy() {
+        if (bridge != null) { bridge.ttsRelease(); bridge.extRelease(); }
         if (bridge != null) bridge.stopWebLink();
         if (web != null) { web.destroy(); }
         super.onDestroy();

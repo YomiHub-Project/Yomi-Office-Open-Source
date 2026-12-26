@@ -161,6 +161,8 @@ export const Host = {
     return r && r.ok ? { name: r.name, bytes: bytesFromB64(r.b64) } : null;
   },
   // v0.0.6: open a file in a brand-new window (Windows: new app window; Android: new task in Recents; web: new tab)
+  ext() { return N && N.extOpen ? N : null; },   // màn hình thứ hai (Android)
+  async extWindow() { try { const r = await api('/api/newwindow', { hash: '#extshow' }); return !!(r && r.ok); } catch (e) { return false; } },
   canNewWindow() { return !!((N && N.openWindow) || this.kind === 'windows' || this.kind === 'web'); },
   async openInNewWindow(f) {
     const b64 = f.bytes ? b64FromBytes(f.bytes) : '';

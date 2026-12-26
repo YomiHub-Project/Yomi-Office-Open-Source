@@ -1,0 +1,1 @@
+﻿$f = "$((Split-Path -Parent $PSScriptRoot))\src\platform\test_android_v020.ps1"; $e = $null; [System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$e) | Out-Null; "parse errors: " + $e.Count; $e | Select-Object -First 5 | ForEach-Object { $_.Message + " @" + $_.Extent.StartLineNumber }

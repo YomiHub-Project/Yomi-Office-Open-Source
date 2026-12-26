@@ -1,0 +1,2 @@
+﻿foreach ($a in 'OOS_Android6_API23','YH_Android10_API29','YomiHub_TV_API34','YomiHub056_Phone_API34') { $c = "$env:USERPROFILE\.android\avd\$a.avd\config.ini"; "$a : " + ((Get-Content $c -EA SilentlyContinue | Select-String '^(abi.type|image.sysdir.1|hw.lcd.width|hw.lcd.height|tag.id)=') -join ' ; ') }
+Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\system-images" -Recurse -Depth 2 -Directory | Select-Object -Expand FullName

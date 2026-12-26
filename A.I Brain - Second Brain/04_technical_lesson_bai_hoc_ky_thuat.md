@@ -46,3 +46,24 @@
 | 42 | Tin nhắn gửi Antigravity rơi vào "Queued Messages" khi nó đang chờ tác nhân con/tác vụ nền | — | Rê chuột vào tin trong khung Queued → bấm mũi tên (Send Now), khoảng tọa độ (1135, 668) khi cửa sổ toàn màn hình 1456×819 (thang 0.6) |
 | 43 | Word (Antigravity) chèn bằng `execCommand('insertHTML')` → Blink đẩy nút vào phần tử trước / gộp caption thứ hai vào caption thứ nhất | Hành vi của `execCommand` khi con trỏ ở đoạn rỗng hoặc ngay sau phần tử vừa chèn | Chèn bằng `Range.insertNode` + đặt lại vùng chọn sau phần tử mới; kiểm bằng selftest trong Chromium thật |
 | 44 | Tính năng "đã có" nhưng hỏng âm thầm: chế độ A.I Web không bao giờ gửi đoạn văn bản đang chọn (chuỗi `'…\n + ctx.selection… + \n'` bị viết thành chữ cố định) | Lỗi nháy trong chuỗi từ v0.0.7 | Khi sửa một luồng, đọc kỹ cả các dòng lân cận; thêm selftest cho luồng đó |
+
+## v0.2.1 (26/12/2026)
+- **Dựng lại cả gói khi lưu làm mất dữ liệu.** Cách đúng: giữ gói gốc, so chữ ký từng phần, chỉ ghi phần đổi (`word/pkg.js`, `excel/xpkg.js`, `ppt/pkg.js`). Khi lưu theo gói gốc lỗi, ứng dụng lùi về cách ghi cũ và ghi `console.warn`; bài kiểm phải coi cảnh báo này là lỗi.
+- **So từng phần của gói** (gốc và đã lưu) tìm ra lỗi nhanh hơn nhìn màn hình: tệp nào đổi mà không ai sửa là lỗi.
+- **VML chú thích của openpyxl dùng tiền tố `ns0:`**, không phải `v:`. Tìm theo tên phần tử, đừng tìm theo tiền tố.
+- **Dò chuỗi trong cả khối công thức cho từng trang** tốn 19 giây với sổ hơn 100 trang. Gom tập tên trang một lần rồi tra.
+- Chuỗi biểu đồ không có `c:spPr`: LibreOffice vẽ biểu đồ đường không có nét nối.
+- **Bài tự kiểm tra trên Android mở tệp bằng `shell.openFile`** sẽ sang trình xem Native và WebView bị dừng: truyền `forceWeb: true`.
+- Điện thoại ngủ thì `am start -W` treo: bật `svc power stayon true` khi kiểm thử, trả lại sau.
+- Không tắt trình giả lập hay tiến trình không do mình mở.
+
+## v0.2.1 — công thức trong tệp .xlsx
+- Hàm mới cần `_xlfn.` (FILTER, SORT: `_xlfn._xlws.`); biến của LET/LAMBDA cần `_xlpm.` ở mọi chỗ dùng; tên hàm truyền làm đối số (`GROUPBY(…,SUM)`) cần `_xleta.`. Thiếu là Excel không mở được tệp. Mã: `excel/fxsave.js`.
+- Công thức dùng cả vùng ở chỗ cần một giá trị phải ghi `t="array" cm="1"`; nếu không Excel giao ngầm và ra kết quả khác. Chiều ngược lại, công thức thường đọc từ tệp được thêm `@`.
+
+## v0.2.1 — WebView cũ (Chrome 44) và gói Windows
+- `getElementsByTagName('dc:title')` có thể rỗng trên WebView cũ: tra thêm tên không tiền tố.
+- `env(safe-area-inset-*)` phải có giá trị tĩnh đứng trước, nếu không cả dòng CSS bị bỏ.
+- Mã gốc không dùng `?.`, `??`, spread đối tượng, lookbehind.
+- Trình xem Native có thể treo với bảng tính rất nặng: giữ giới hạn chờ và đường lùi sang khung Web.
+- Build Windows đặt `-BuildDir` trên ổ C để nhanh hơn; `.ps1` có tiếng Việt phải lưu UTF-8 có BOM.

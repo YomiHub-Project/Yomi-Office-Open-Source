@@ -1,4 +1,4 @@
-// Yomi-Office Open Source v0.2.0 - Hidden WebView2 bridge for A.I web mode (/api/ai_web_ask, /api/ai_web_show, /api/ai_web_status)
+// Yomi-Office Open Source v0.2.1 - Hidden WebView2 bridge for A.I web mode (/api/ai_web_ask, /api/ai_web_show, /api/ai_web_status)
 using System;
 using System.Collections.Generic;
 using System.Drawing;

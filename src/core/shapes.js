@@ -1,4 +1,5 @@
 // Basic shape library (SVG) shared by Word, Excel, PowerPoint
+import { pathBody } from './geom.js';
 export const SHAPES = [
   ['rect', 'Hình chữ nhật'], ['roundRect', 'Chữ nhật bo góc'], ['ellipse', 'Hình elip'], ['triangle', 'Tam giác'], ['rtTriangle', 'Tam giác vuông'], ['diamond', 'Hình thoi'],
   ['parallelogram', 'Hình bình hành'], ['trapezoid', 'Hình thang'], ['pentagon', 'Ngũ giác'], ['hexagon', 'Lục giác'], ['octagon', 'Bát giác'], ['plus', 'Dấu cộng'],
@@ -11,6 +12,7 @@ function poly(pts, w, h) { return '<polygon points="' + pts.map(p => (p[0] * w).
 function star(n, inner, w, h) { const pts = []; for (let i = 0; i < n * 2; i++) { const r = i % 2 ? inner : 0.5; const a = -Math.PI / 2 + i * Math.PI / n; pts.push([0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)]); } return poly(pts, w, h); }
 function reg(n, w, h, rot) { const pts = []; for (let i = 0; i < n; i++) { const a = (rot || -Math.PI / 2) + i * 2 * Math.PI / n; pts.push([0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a)]); } return poly(pts, w, h); }
 export function shapeBody(shape, w, h) {
+  if (/^path:/.test(shape || '')) return pathBody(shape, w, h); // v0.2.1 hình tự do
   switch (shape) {
     case 'rect': case 'flowProcess': return '<rect x="0" y="0" width="' + w + '" height="' + h + '"/>';
     case 'roundRect': return '<rect x="0" y="0" width="' + w + '" height="' + h + '" rx="' + Math.min(w, h) * 0.18 + '"/>';
@@ -50,3 +52,10 @@ export function shapeSvg(shape, w, h, fill, stroke, sw) {
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="' + (-pad) + ' ' + (-pad) + ' ' + (w + pad * 2) + ' ' + (h + pad * 2) + '" preserveAspectRatio="none" style="display:block;overflow:visible"><g fill="' + (fill === 'transparent' ? 'none' : fill) + '" stroke="' + (stroke || 'none') + '" stroke-width="' + (sw || 1.5) + '">' + shapeBody(shape, w, h) + '</g></svg>';
 }
 export function shapeIcon(shape) { return shapeSvg(shape, 22, 16, '#dfe7f5', '#2f528f', 1); }
+// v0.2.1: tên hình ↔ OOXML prstGeom, dùng chung cho .xlsx và .pptx (bản cũ đổi nhiều hình thành chữ nhật khi mở lại)
+const PRST = { flowProcess: 'flowChartProcess', flowDecision: 'flowChartDecision', flowTerminator: 'flowChartTerminator', flowData: 'flowChartInputOutput', flowDocument: 'flowChartDocument', callout: 'wedgeRectCallout', wedgeEllipse: 'wedgeEllipseCallout', smiley: 'smileyFace', lightning: 'lightningBolt', arrowLine: 'straightConnector1' };
+const SAME = SHAPES.map(s => s[0]).filter(s => !PRST[s]);
+const BACK = { round1Rect: 'roundRect', round2SameRect: 'roundRect', round2DiagRect: 'roundRect', snip1Rect: 'rect', flowChartAlternateProcess: 'roundRect', flowChartConnector: 'ellipse', wedgeRoundRectCallout: 'callout', cloudCallout: 'cloud', homePlate: 'pentagon', bentArrow: 'rightArrow', notchedRightArrow: 'rightArrow', stripedRightArrow: 'rightArrow', upDownArrow: 'leftRightArrow', mathPlus: 'plus', can: 'roundRect', cube: 'rect', bevel: 'rect', star6: 'star5', star8: 'star5', blockArc: 'donut' };
+Object.keys(PRST).forEach(k => { BACK[PRST[k]] = k; });
+export function prstOf(shape) { return PRST[shape] || (SAME.indexOf(shape) >= 0 ? shape : 'rect'); }
+export function mapPrst(p) { return BACK[p] || (SAME.indexOf(p) >= 0 ? p : 'rect'); }

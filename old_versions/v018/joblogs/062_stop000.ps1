@@ -1,0 +1,2 @@
+﻿Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'checkpoint_loop' } | ForEach-Object { "{0} {1}" -f $_.ProcessId, ($_.CommandLine -replace '.*joblogs\\', '') .Substring(0, 60) }
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '000_checkpoint_loop' } | ForEach-Object { "dừng PID $($_.ProcessId) (job 000)"; Stop-Process -Id $_.ProcessId -Force }

@@ -51,7 +51,7 @@ export class Shell {
     window.__oosShell = this;
     try { initWinCaps(); } catch (e) {}
     this.root = root; this.docs = []; this.cur = null; this.view = null;
-    this.autosaveTimers = {};
+    this.autosaveTimers = {}; import('./draw021.js').then(m => m.hookClipboard());
     document.addEventListener('keydown', e => this.onKey(e));
     window.addEventListener('resize', debounce(() => this.cur && this.cur.onLayout && this.cur.onLayout(), 120));
     // Ctrl + wheel = zoom (mouse feature)
@@ -262,6 +262,7 @@ export class Shell {
       const doc = new Cls(this, { name: baseName(f.name), path: f.path || null, ext, recentId });
       await doc.load(f.bytes, ext, f.name);
       doc.fileExt = ext;
+      if (/^(doc|xls|ppt)[xmst]?[xm]?$|^(dot|xlt|pot|pps)[xm]$/.test(ext)) { const DI = await import('./docinfo.js'); DI.attach(doc, await DI.readInfo(f.bytes)); }
       this.docs.push(doc);
       this.showDoc(doc);
       doc._fileSize = f.bytes ? f.bytes.length : 0;
@@ -302,7 +303,7 @@ export class Shell {
       doc.fileExt = ext; doc.dirty = false; this.updateTitle();
       if (doc.cloud && !saveAs) import('./cloud.js').then(C => C.syncUp(doc)); // v0.0.8: keep the cloud copy in sync
       await recentTouch({ id: doc.id, name: doc.name + '.' + fileExt, kind: doc.kind, path: doc.path, size: bytes.length });
-      this.autosaveNow(doc, true);
+      import('./versions.js').then(V => V.capture(doc, 'Khi lưu', true)).then(() => this.autosaveNow(doc, true));
       toast('Đã lưu ' + doc.name + '.' + fileExt + (Host.kind === 'web' ? ' (thư mục Tải xuống)' : ''), 'ok');
     } catch (e) { console.error(e); toast('Lỗi khi lưu: ' + (e.message || e), 'err', 5000); }
     finally { b.done(); }
@@ -320,7 +321,7 @@ export class Shell {
     try {
       const native = doc.snapshot(); if (!native) return;
       await recentTouch({ id: doc.id, name: doc.name + '.' + (doc.fileExt || doc.meta.newExt), kind: doc.kind, path: doc.path }, { native });
-      doc.lastAutosave = Date.now();
+      doc.lastAutosave = Date.now(); import('./versions.js').then(V => V.capture(doc, 'Tự động')).catch(e => console.warn('versions', e));
       if (!quiet && this.cur === doc) { const s = $('.sb-autosave'); if (s) s.textContent = 'Đã tự động lưu ' + relTime(Date.now()); }
     } catch (e) { console.warn('autosave', e); }
   }

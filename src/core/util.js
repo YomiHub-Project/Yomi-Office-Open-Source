@@ -2,7 +2,7 @@
 import ICONS from './icons.gen.js';
 import { nativeSvg } from './nicons.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 export const APP_NAME = 'Yomi-Office Open Source';
 
 export function $(sel, root) { return (root || document).querySelector(sel); }
@@ -119,6 +119,7 @@ function bytesFromBinStr(s) { const u = new Uint8Array(s.length); for (let i = 0
 export function dataUrlToBytes(url) { return bytesFromB64(url.slice(url.indexOf(',') + 1)); }
 export function bytesToDataUrl(bytes, mime) { return 'data:' + (mime || 'application/octet-stream') + ';base64,' + b64FromBytes(bytes); }
 export function readFileAsBytes(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(new Uint8Array(r.result)); r.onerror = () => rej(r.error); r.readAsArrayBuffer(file); }); }
+export function blobToDataUrl(b) { return readFileAsDataUrl(b); }
 export function readFileAsDataUrl(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file); }); }
 export function extOf(name) { const m = /\.([a-z0-9]+)$/i.exec(name || ''); return m ? m[1].toLowerCase() : ''; }
 export function baseName(name) { return String(name || '').replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, ''); }

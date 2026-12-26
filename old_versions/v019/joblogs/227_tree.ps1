@@ -1,0 +1,4 @@
+﻿function kids($id, $d) { Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" | ForEach-Object { $p = Get-Process -Id $_.ProcessId -EA SilentlyContinue; ("  " * $d) + ("{0} {1} cpu={2:n0}s start={3:HH:mm:ss} {4}" -f $_.ProcessId, $_.Name, $p.CPU, $p.StartTime, ([string]$_.CommandLine).Substring(0, [math]::Min(200, ([string]$_.CommandLine).Length))); kids $_.ProcessId ($d + 1) } }
+"job035 PID 2528:"; kids 2528 1
+$p=Get-Process -Id 2528; "threads=" + $p.Threads.Count + " cpu=" + $p.CPU + " ws=" + [int]($p.WorkingSet64/1MB) + "MB"
+Get-ChildItem "D:\A.I Project\A.I <TEST_DOC_17>\Office Open Source Project\v019" -Directory | ForEach-Object { $f = Get-ChildItem $_.FullName -Recurse -File -EA SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($f) { "{0:HH:mm:ss} {1}" -f $f.LastWriteTime, $f.FullName } }

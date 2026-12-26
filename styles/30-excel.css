@@ -152,3 +152,5 @@
 .qr-prev svg { width: 160px; height: 160px; border: 1px solid #eee; }
 .whatsnew ul { padding-left: 20px; } .whatsnew li { margin: 5px 0; }
 .pen-tool { color: inherit; }
+
+.ink-sel { stroke-dasharray: 5 3; -webkit-filter: drop-shadow(0 0 2px #0f6cbd); filter: drop-shadow(0 0 2px #0f6cbd); }

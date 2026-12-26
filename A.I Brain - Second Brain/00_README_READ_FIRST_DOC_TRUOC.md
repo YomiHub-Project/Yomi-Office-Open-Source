@@ -23,3 +23,8 @@
 3. Script `.ps1` có tiếng Việt **phải lưu UTF-8 có BOM**.
 4. Không bao giờ báo "đã xong" khi chưa chạy thử: dùng `#selftest`, thiết bị thật/emulator, ảnh chụp + video.
 5. Ghi mọi thay đổi vào `TECHNICAL_UPDATE_NOTES.md` (mục, lỗi, dòng lệnh, công cụ, kết quả kiểm thử, ngày).
+
+## Bổ sung v0.2.1 (26/12/2026)
+6. **Có nút không có nghĩa là có tính năng.** Trước khi ghi "đạt", bấm nút và kiểm kết quả thật. v0.2.0 có Solver, Lịch sử phiên bản, Diễn giả hai màn hình… chỉ hiện thông báo.
+7. **Lưu tệp là việc rủi ro nhất.** Đọc `15_office_rules` trước khi sửa phần lưu.
+8. Các tệp 13–17 nay đã có nội dung: tính năng ở đâu, tri thức dự án, quy tắc văn phòng, danh sách phiên bản, cách viết README.

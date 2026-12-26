@@ -1,4 +1,4 @@
-// Yomi-Office Open Source v0.2.0 - Safe process cleanup scoped to Yomi-Office install directories
+// Yomi-Office Open Source v0.2.1 - Safe process cleanup scoped to Yomi-Office install directories
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

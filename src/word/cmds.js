@@ -1,9 +1,12 @@
 // Word commands: formatting via execCommand + custom, styles, insert (table/image/link/symbol/eq), find, comments, track changes, print
+import { autoCorrectCfg, correctWord } from '../core/suites.js';
 import { h, ic, esc, $, $$, keyName, chord, clamp, uid, readFileAsDataUrl, bytesToDataUrl, fmtDate, fmtTime } from '../core/util.js';
 import { toast, showMenu, contextMenu, dialog, promptDlg, confirmDlg, formDlg, colorPicker } from '../core/ui.js';
 import { settings } from '../core/store.js';
 import Host from '../core/host.js';
 import * as F from './features.js';
+import { sizeOpts } from './mail021.js';
+import { scoped } from './wstyle.js';
 export {
   ensureWordStyles, getIndentCm, setIndentCm, getSpacingPt, setSpacingPt, renderSpinboxItem,
   navComment,
@@ -18,6 +21,16 @@ export {
   compareDocumentsAsync, compareDocumentsDialog,
   editRecipientsDialog, toggleMergeHighlight, toggleMergePreview, mergeRecordNav, findRecipientDialog, mergeFinishFiltered
 } from './features.js';
+export {
+  ensureWord2Styles,
+  toggleGridlines, toggleSplitView, viewSideBySide, toggleSyncScroll,
+  setLineNumbers, toggleHyphenation,
+  addTextToToc, formatNoteNum, ensureNoteOptions, setNoteOptions, navNote, showNotes, footnoteDialog,
+  CITATION_STYLES, ensureSources, upsertSource, deleteSource, formatCitation, formatBibliographyEntry, setCitationStyle, insertCitation, insertBibliography, manageSourcesDialog,
+  insertTextFromFile, applyTextEffect, applyDocDefaults, setAsDefaultStyle,
+  setFieldMap, matchFieldsDialog, resolveFieldName, insertAddressBlock, evalMergeRule, insertMergeRule, insertMergeRuleDialog, updateLabels,
+  setWordViewMode
+} from './features2.js';
 
 const ec = (cmd, val) => { try { document.execCommand(cmd, false, val); } catch (e) {} };
 export function focusBody(doc) { doc.body.focus(); if (!window.getSelection().rangeCount || !doc.body.contains(window.getSelection().anchorNode)) doc.restoreCaret(); }
@@ -50,7 +63,7 @@ export function toggle(doc, cmd) { run(doc, () => ec(cmd)); }
 export function bold(doc) { toggle(doc, 'bold'); } export function italic(doc) { toggle(doc, 'italic'); } export function underline(doc) { toggle(doc, 'underline'); } export function strike(doc) { toggle(doc, 'strikeThrough'); }
 export function sub(doc) { run(doc, () => ec('subscript')); } export function sup(doc) { run(doc, () => ec('superscript')); }
 export function align(doc, a) { run(doc, () => ec('justify' + a)); }
-export function list(doc, kind) { run(doc, () => ec(kind === 'ol' ? 'insertOrderedList' : 'insertUnorderedList')); }
+export function list(doc, kind) { run(doc, () => { selectedBlocks(doc).forEach(b => b.removeAttribute('data-num')); ec(kind === 'ol' ? 'insertOrderedList' : 'insertUnorderedList'); }); }
 export function indent(doc) { run(doc, () => ec('indent')); } export function outdent(doc) { run(doc, () => ec('outdent')); }
 export function setFont(doc, f) { run(doc, () => { ec('fontName', f); }); }
 export function setSize(doc, pt) { run(doc, () => applyInline(doc, el => { el.style.fontSize = pt + 'pt'; })); }
@@ -90,9 +103,9 @@ export function applyStyle(doc, name) {
   run(doc, () => {
     const blocks = selectedBlocks(doc);
     blocks.forEach(b => {
-      b.className = ''; b.removeAttribute('data-style'); if (def[2].ns) b.style.margin = '0';
-      if (def[2].tag) { if (b.tagName.toLowerCase() !== def[2].tag) { const nb = h(def[2].tag); nb.innerHTML = b.innerHTML; b.parentNode.replaceChild(nb, b); b = nb; } }
-      else if (/^H[1-6]|BLOCKQUOTE|PRE$/.test(b.tagName)) { const nb = h('p'); nb.innerHTML = b.innerHTML; b.parentNode.replaceChild(nb, b); b = nb; }
+      b.className = ''; b.removeAttribute('data-style'); b.removeAttribute('data-ps'); const keep = nb => { ['data-w', 'data-num', 'style'].forEach(a => { const v = b.getAttribute(a); if (v && (a !== 'data-num' || b.tagName !== 'LI')) nb.setAttribute(a, v); }); }; if (def[2].ns) b.style.margin = '0';
+      if (def[2].tag) { if (b.tagName.toLowerCase() !== def[2].tag) { const nb = h(def[2].tag); keep(nb); nb.innerHTML = b.innerHTML; b.parentNode.replaceChild(nb, b); b = nb; } }
+      else if (/^H[1-6]|BLOCKQUOTE|PRE$/.test(b.tagName)) { const nb = h('p'); keep(nb); nb.innerHTML = b.innerHTML; b.parentNode.replaceChild(nb, b); b = nb; }
       if (def[2].cls) b.classList.add(def[2].cls);
       if (name !== 'Normal' && name !== 'No Spacing') b.setAttribute('data-style', name);
     });
@@ -143,6 +156,7 @@ export function onKey(doc, e) {
   };
   if (map[c]) { e.preventDefault(); map[c](); return; }
   if (c === 'ctrl+enter') { e.preventDefault(); insertPageBreak(doc); return; }
+  if (k === 'Escape' && doc.viewMode === 'focus') { e.preventDefault(); import('./features2.js').then(m => m.setWordViewMode(doc, 'print')); return; }
   if (k === 'Tab' && !e.ctrlKey) { const b = currentBlock(doc); if (b && b.tagName === 'LI') return; if (b && b.closest('table')) return; e.preventDefault(); ec('insertText', '\t'); return; }
   if (k === 'Enter' && !e.shiftKey) { const b = currentBlock(doc); if (b && /^H[1-6]$/.test(b.tagName) && atBlockEnd()) { setTimeout(() => { const nb = currentBlock(doc); if (nb && /^H[1-6]$/.test(nb.tagName)) applyStyle(doc, 'Normal'); }, 0); } }
   if (c === 'ctrl+z' || c === 'ctrl+y') return;
@@ -152,10 +166,20 @@ export function caretToStart(doc) { const r = document.createRange(); const f = 
 function captureFormat(doc) { const st = queryState(doc); const el = blockInline(doc); const cs = el ? getComputedStyle(el) : {}; return { b: st.bold, i: st.italic, u: st.underline, s: st.strike, color: cs.color, size: st.size, font: st.font }; }
 function applyCapturedFormat(doc) { const f = doc._fmtClip; if (!f) return; run(doc, () => { if (f.b) ec('bold'); if (f.i) ec('italic'); if (f.u) ec('underline'); if (f.color) ec('foreColor', f.color); if (f.size) setSize(doc, f.size); if (f.font) ec('fontName', f.font); }); }
 export function formatPainter(doc) { doc._fmtClip = captureFormat(doc); toast('Chọn văn bản đích để áp dụng định dạng'); const once = () => { applyCapturedFormat(doc); doc.body.removeEventListener('mouseup', once); }; setTimeout(() => doc.body.addEventListener('mouseup', once, { once: true }), 50); }
-export function autoFormat(doc) {
-  // auto bullet/number & smart quotes handled lightly
+// v0.2.1: chạy thật khi gõ dấu cách: tự sửa từ (Tự động sửa lỗi) và "- ", "* ", "1. " đầu đoạn → danh sách
+export function autoFormat(doc, e) {
+  if (!e || (e.inputType && !/^insert(Text|CompositionText)$/.test(e.inputType)) || (e.data != null && !/[ \u00a0]$/.test(e.data))) return;
+  const sel = window.getSelection(); const n = sel.anchorNode; if (!sel.isCollapsed || !n || n.nodeType !== 3 || !doc.body.contains(n)) return;
+  let at = sel.anchorOffset; if (e.data != null && at === n.data.length - 1 && /[ \u00a0]/.test(n.data[at])) at++;   // WebView cũ đặt con trỏ trước dấu cách cuối dòng
+  const before = n.data.slice(0, at); if (!/[ \u00a0]$/.test(before)) return;
+  const cfg = autoCorrectCfg(); if (!cfg.on) return;
+  const m = /(^|[\s\u00a0(\["“'])([^\s\u00a0(\["“']+)[ \u00a0]$/.exec(before);
+  const v = m && correctWord(m[2], cfg);
+  if (v) { const st = at - 1 - m[2].length; n.data = n.data.slice(0, st) + v + n.data.slice(at - 1); const r = document.createRange(); r.setStart(n, st + v.length + 1); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); return; }
+  const b = currentBlock(doc); if (!b || b.tagName !== 'P' || b.closest('li,td') || !/^(?:[-*•]|1[.)])[ \u00a0]$/.test(b.textContent) || before.length !== b.textContent.length) return;
+  const num = /^1/.test(before); n.data = ''; b.innerHTML = '<br>'; const r = document.createRange(); r.setStart(b, 0); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); ec(num ? 'insertOrderedList' : 'insertUnorderedList');
 }
-export function normalizeDoc(doc) { $$('div', doc.body).forEach(d => { if (!d.querySelector('p,div,h1,h2,h3,ul,ol,table')) { const p = h('p'); p.innerHTML = d.innerHTML || '<br>'; d.parentNode.replaceChild(p, d); } }); if (!doc.body.firstChild) doc.body.appendChild(h('p', { html: '<br>' })); }
+export function normalizeDoc(doc) { $$('div', doc.body).forEach(d => { if (!d.className && !d.closest('.wd-eq,.wd-chart,.wd-textbox') && !d.querySelector('p,div,h1,h2,h3,ul,ol,table')) { const p = h('p'); p.innerHTML = d.innerHTML || '<br>'; d.parentNode.replaceChild(p, d); } }); if (!doc.body.firstChild) doc.body.appendChild(h('p', { html: '<br>' })); }
 
 // ---------------------------------------------------------------- insert
 // v0.0.8: page break is always a top-level block — the paragraph is split at the caret (like Word), so pagination can
@@ -188,7 +212,14 @@ export function insertPageBreak(doc, blank) {
   });
 }
 export function insertText(doc, t) { run(doc, () => ec('insertText', t)); }
-export function insertHtml(doc, html) { run(doc, () => ec('insertHTML', html)); }
+// v0.2.1: nội dung trong dòng chèn thẳng vào vùng chọn (execCommand làm mất lớp và mã của chú thích, trường trộn…)
+export function insertHtml(doc, html) {
+  if (/<(p|div|h[1-6]|table|ul|ol|blockquote|pre|hr)[\s>]/i.test(html)) return run(doc, () => ec('insertHTML', html)); run(doc, () => {
+    const sel = window.getSelection(); let r = sel.rangeCount ? sel.getRangeAt(0) : null; if (!r || !doc.body.contains(r.startContainer)) { r = document.createRange(); r.selectNodeContents(doc.body.lastElementChild || doc.body); r.collapse(false); } if (!r.collapsed) r.deleteContents();
+    if (r.startContainer === doc.body) { const p = document.createElement('p'); r.insertNode(p); r.selectNodeContents(p); r.collapse(false); } const at = (r.startContainer.nodeType === 3 ? r.startContainer.parentNode : r.startContainer), host = at.closest && at.closest('.wd-mergefield,.wd-citation,sup.wd-fnref,sup.wd-enref'); if (host && doc.body.contains(host)) { r.setStartAfter(host); r.collapse(true); }
+    const b = r.startContainer.nodeType === 1 && r.startContainer.childNodes.length === 1 && r.startContainer.firstChild.tagName === 'BR' ? r.startContainer.firstChild : null, f = r.createContextualFragment(html), last = f.lastChild; r.insertNode(f); if (b) b.remove(); if (!last) return; let e = last; if (last.nodeType === 1) { e = document.createTextNode('\u200b'); last.parentNode.insertBefore(e, last.nextSibling); } const c = document.createRange(); c.setStart(e, e.data.length); c.collapse(true); sel.removeAllRanges(); sel.addRange(c); doc.saveCaret && doc.saveCaret();
+  });
+}
 export async function insertImage(doc) { const files = await Host.openFiles('image/*'); if (!files.length) return; const f = files[0]; insertImageUrl(doc, bytesToDataUrl(f.bytes, /\.png$/i.test(f.name) ? 'image/png' : /\.gif$/i.test(f.name) ? 'image/gif' : /\.svg$/i.test(f.name) ? 'image/svg+xml' : 'image/jpeg')); }
 export function insertImageUrl(doc, url) { const img = new Image(); img.onload = () => { const w = Math.min(img.naturalWidth, doc.pageW - doc.marg[1] - doc.marg[3]); run(doc, () => ec('insertHTML', '<img src="' + url + '" style="width:' + w + 'px;max-width:100%" alt="">')); }; img.src = url; }
 export function selectImage(doc, img, multi) { F.selectWordObject(doc, img, multi); }
@@ -226,10 +257,10 @@ export function insertSymbol(doc, ch) { run(doc, () => ec('insertText', ch)); }
 export function insertEquation(doc, latex) { import('../math/math.js').then(m => m.renderInline(latex).then(svg => insertHtml(doc, '<span class="wd-eq" contenteditable="false" data-latex="' + esc(latex) + '">' + svg + '</span>&nbsp;'))); }
 export function insertHeaderFooter(doc, which) { F.enterHfEdit(doc, which || 'header'); }
 export function insertTOC(doc) {
-  const heads = $$('h1,h2,h3', doc.body);
+  const heads = $$('h1,h2,h3,[data-toc-level]', doc.body);
   if (!heads.length) return toast('Chưa có đề mục (Heading) nào để tạo mục lục', 'err');
   let html = '<div class="wd-toc" contenteditable="false"><div class="wd-toc-title">Mục lục</div>';
-  heads.forEach((hd, i) => { const id = 'toc' + i; hd.id = id; html += '<div class="wd-toc-item lvl' + hd.tagName[1] + '"><span>' + esc(hd.textContent) + '</span><span class="wd-toc-dots"></span><span>' + (i + 1) + '</span></div>'; });
+  heads.forEach((hd, i) => { const id = hd.id || ('toc' + i); hd.id = id; const lvl = hd.getAttribute('data-toc-level') || (/^H([1-3])$/.test(hd.tagName) ? hd.tagName[1] : '1'); html += '<div class="wd-toc-item lvl' + lvl + '"><span>' + esc(hd.textContent) + '</span><span class="wd-toc-dots"></span><span>' + (i + 1) + '</span></div>'; });
   html += '</div><p><br></p>';
   const first = doc.body.firstChild; doc.pushHistory(); const div = h('div'); div.innerHTML = html; while (div.firstChild) doc.body.insertBefore(div.firstChild, first); doc.pushHistory(); doc.markDirty(); doc.updatePages();
 }
@@ -379,7 +410,7 @@ export function paragraphDialog(doc) {
 export function pageSetupDialog(doc) {
   const cm = px => Math.round(px / (96 / 2.54) * 100) / 100; const m = doc.marg || [96, 96, 96, 96];
   formDlg('Thiết lập trang', [
-    { key: 'size', type: 'select', label: 'Khổ giấy', value: doc.pageSize, options: ['A4', 'A3', 'A5', 'Letter', 'Legal'].map(x => [x, x]) },
+    { key: 'size', type: 'select', label: 'Khổ giấy', value: doc.pageSize, options: sizeOpts(doc.pageSize) },
     { key: 'orientation', type: 'radio', label: 'Hướng', value: doc.orientation, options: [['portrait', 'Dọc'], ['landscape', 'Ngang']] },
     { key: 'preset', type: 'select', label: 'Lề có sẵn', value: Array.isArray(doc.margins) ? 'custom' : doc.margins, options: [['custom', 'Tùy chỉnh (nhập bên dưới)'], ['normal', 'Bình thường (2,54 cm)'], ['narrow', 'Hẹp (1,27 cm)'], ['moderate', 'Vừa (2,54 / 1,91 cm)'], ['wide', 'Rộng (2,54 / 5,08 cm)']] },
     { key: 't', type: 'number', label: 'Lề trên (cm)', value: cm(m[0]), step: 0.1 },
@@ -398,7 +429,7 @@ export function setPageQuick(doc, k, val) { doc[k] = val; doc.applyPageStyle(); 
 export function columns(doc, n) { run(doc, () => { doc.body.style.columnCount = n > 1 ? n : ''; doc.body.style.columnGap = n > 1 ? '36px' : ''; }); }
 export function printOptions(doc) {
   const sel = (label, k, opts) => { const i = h('select.inp', opts.map(o => h('option', { value: o[0] }, o[1]))); i.value = doc[k]; i.addEventListener('change', () => { doc[k] = i.value; doc.applyPageStyle(); doc.updatePages(); const pv = $('.print-prev'); if (pv) printPreview(doc, pv); }); return h('div.form-row', h('label.lbl', label), i); };
-  return h('div.form', sel('Khổ giấy', 'pageSize', ['A4', 'A3', 'A5', 'Letter', 'Legal'].map(x => [x, x])), sel('Hướng', 'orientation', [['portrait', 'Dọc'], ['landscape', 'Ngang']]), sel('Lề', 'margins', [['normal', 'Bình thường'], ['narrow', 'Hẹp'], ['wide', 'Rộng']]));
+  return h('div.form', sel('Khổ giấy', 'pageSize', sizeOpts(doc.pageSize)), sel('Hướng', 'orientation', [['portrait', 'Dọc'], ['landscape', 'Ngang']]), sel('Lề', 'margins', [['normal', 'Bình thường'], ['narrow', 'Hẹp'], ['wide', 'Rộng']]));
 }
 export function renderPrint(doc, area) {
   clearSelectionArtifacts(doc);
@@ -408,6 +439,7 @@ export function renderPrint(doc, area) {
   area.appendChild(h('style', '@page{size:' + mm(w) + ' ' + mm(hh) + ';margin:' + m.map(mm).join(' ') + '} #print-area .wd-body{width:auto;padding:0;min-height:0;box-shadow:none} #print-area .wd-pagebreak{page-break-after:always;height:0} #print-area img{max-width:100%} #print-area table{border-collapse:collapse;width:100%} #print-area td,#print-area th{border:1px solid #000;padding:3px 6px} #print-area .wd-comment{background:none} #print-area .wd-find-hit{background:none}'));
   const clone = doc.body.cloneNode(true);
   clone.querySelectorAll('.wd-frames').forEach(f => f.remove());
+  if (doc.docCss) area.appendChild(h('style', scoped(doc, '#print-area .wd-body')));
   clone.removeAttribute('contenteditable'); clone.removeAttribute('style');
   const hTxt = F.formatHfPreview(F.resolveHfText(doc, 0, 'header', 'default'), 1, doc.pageCount || 1);
   const fTxt = F.formatHfPreview(F.resolveHfText(doc, 0, 'footer', 'default'), 1, doc.pageCount || 1);

@@ -1,0 +1,2 @@
+﻿Get-CimInstance Win32_Process -Filter "Name='curl.exe'" | ForEach-Object { $p = Get-Process -Id $_.ProcessId -EA SilentlyContinue; Write-Output ("curl {0} start {1} cpu {2}s args: {3}" -f $_.ProcessId, $p.StartTime, $p.CPU, ($_.CommandLine -replace '.*--data-binary ','')) }
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '09[45]_' } | ForEach-Object { Write-Output ("ps " + $_.ProcessId) }

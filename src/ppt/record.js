@@ -34,8 +34,11 @@ export function clearRecording(doc, all) {
 export function onShowSlide(doc, s, next) {
   if (doc._showAudio) { try { doc._showAudio.pause(); } catch (e) {} doc._showAudio = null; }
   clearTimeout(doc._showTimer);
-  if (s.narration) { const a = new Audio(s.narration); a.play().catch(() => {}); doc._showAudio = a; }
-  if (doc.useTimings !== false && s.timing && !doc._recording) doc._showTimer = setTimeout(() => { if (doc._show) next(); }, s.timing * 1000);
+  const so = doc.showOpts || doc._showOpts || {};
+  const playNarr = so.playNarrations !== false;
+  const useTim = so.useTimings !== undefined ? !!so.useTimings : (doc.useTimings !== false);
+  if (s.narration && playNarr) { const a = new Audio(s.narration); a.play().catch(() => {}); doc._showAudio = a; }
+  if (useTim && s.timing && !doc._recording) doc._showTimer = setTimeout(() => { if (doc._show) next(); }, s.timing * 1000);
 }
 
 // ---------------------------------------------------------------- Cameo / screen recording → inserted video objects

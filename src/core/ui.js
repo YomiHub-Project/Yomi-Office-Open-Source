@@ -110,7 +110,7 @@ export function dialog(opts) {
     const back = h('div.dlg-back');
     const close = v => { if (back.parentNode) back.parentNode.removeChild(back); dlgStack = dlgStack.filter(d => d !== back); document.removeEventListener('keydown', onKey, true); resolve(v); };
     const body = typeof opts.body === 'string' ? h('div', { html: opts.body }) : opts.body;
-    const btns = (opts.buttons || [{ label: 'OK', primary: true, value: true }]).map(b => {
+    const btns = (opts.buttons || (opts.actions && opts.actions.map(a => Object.assign({ primary: a.default, value: a.run ? undefined : null }, a))) || [{ label: 'OK', primary: true, value: true }]).map(b => {   // v0.2.1: 'actions' của các hộp thoại cũ trước đây bị bỏ qua
       const el = h('button.btn' + (b.primary ? '.primary' : '') + (b.danger ? '.danger' : ''), b.label);
       el.addEventListener('click', async () => {
         if (b.run) { const r = await b.run(body, close); if (r === false) return; if (r !== undefined && r !== true) { close(r); return; } }

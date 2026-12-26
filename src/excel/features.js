@@ -3,7 +3,7 @@ import { h, ic, esc, $, $$, clamp, deepClone, debounce, keyName } from '../core/
 import { toast, showMenu, dialog, promptDlg, confirmDlg, formDlg, colorPicker, alertDlg, THEME_COLORS, STD_COLORS, closeMenus, showPopup } from '../core/ui.js';
 import { settings } from '../core/store.js';
 import { Err, E, key, colName, addr, rangeAddr, parseRangeAddr, norm, inRange, internStyle, mergeStyle, MAX_ROWS, MAX_COLS, dateToSerial } from './model.js';
-import { FN, parse, cmp, formulaRefs, shiftFormula } from './formula.js';
+import { FN, parse, cmp, formulaRefs, shiftFormula, shiftCached } from './formula.js';
 import { format, parseInput, NUMBER_FORMATS, isDateFormat } from './numfmt.js';
 import { functionCatalog, FUNCTION_META } from './functions.js';
 import { sheetToHtml } from './xlsx.js';
@@ -197,12 +197,84 @@ export function cellStylesMenu(doc) {
 
 // ---------------------------------------------------------------- Conditional formatting
 // rule: {type, range, op, v1, v2, fill, color, b, text, formula, stopIfTrue, ...}
+// v0.2.1 (A6 perf): cache parsed bounds {r1,c1,r2,c2} per rule and pre-filter rules touching the visible viewport
+function cfBounds(rule) {
+  var rg = rule.range;
+  if (!rg) return null;
+  var b = rule._b;
+  if (b && b.r1 === rg.r1 && b.c1 === rg.c1 && b.r2 === rg.r2 && b.c2 === rg.c2) return b;
+  b = {
+    r1: rg.r1 < rg.r2 ? rg.r1 : rg.r2,
+    c1: rg.c1 < rg.c2 ? rg.c1 : rg.c2,
+    r2: rg.r1 > rg.r2 ? rg.r1 : rg.r2,
+    c2: rg.c1 > rg.c2 ? rg.c1 : rg.c2
+  };
+  rule._b = b;
+  return b;
+}
+export function cfPrepareViewport(s, r1, c1, r2, c2) {
+  var list = s && s.cf;
+  if (!list || !list.length) {
+    if (s) s._cfVis = null;
+    return null;
+  }
+  var len = list.length;
+  var first = list[0];
+  var last = list[len - 1];
+  var cur = s._cfVis;
+  if (cur && cur.len === len && cur.first === first && cur.last === last &&
+      cur.r1 === r1 && cur.c1 === c1 && cur.r2 === r2 && cur.c2 === c2) {
+    return cur;
+  }
+  var vis = [];
+  var byRow = Object.create(null);
+  var span = r2 - r1;
+  var useBuckets = span <= 256 && len >= 32;
+  for (var i = 0; i < len; i++) {
+    var rule = list[i];
+    var b = cfBounds(rule);
+    if (!b) continue;
+    if (b.r2 < r1 || b.r1 > r2 || b.c2 < c1 || b.c1 > c2) continue;
+    vis.push(rule);
+    if (useBuckets) {
+      var rr1 = b.r1 > r1 ? b.r1 : r1;
+      var rr2 = b.r2 < r2 ? b.r2 : r2;
+      for (var r = rr1; r <= rr2; r++) {
+        var bucket = byRow[r];
+        if (!bucket) byRow[r] = bucket = [];
+        bucket.push(rule);
+      }
+    }
+  }
+  var cache = { len: len, first: first, last: last, r1: r1, c1: c1, r2: r2, c2: c2, list: vis, byRow: useBuckets ? byRow : null };
+  s._cfVis = cache;
+  return cache;
+}
 export function cfStyleImpl(doc, s, r, c, v) {
-  let out = null;
-  for (const rule of s.cf) {
-    if (!inRange(rule.range, r, c)) continue;
-    const res = evalRule(doc, s, rule, r, c, v);
-    if (res) { out = Object.assign(out || {}, res); if (rule.stopIfTrue) break; }
+  var list = s.cf;
+  if (!list || !list.length) return null;
+  var rules = list;
+  var vis = s._cfVis;
+  if (vis && vis.len === list.length && vis.first === list[0] && vis.last === list[list.length - 1] &&
+      r >= vis.r1 && r <= vis.r2 && c >= vis.c1 && c <= vis.c2) {
+    if (vis.byRow) {
+      rules = vis.byRow[r];
+      if (!rules || !rules.length) return null;
+    } else {
+      rules = vis.list;
+      if (!rules.length) return null;
+    }
+  }
+  var out = null;
+  for (var i = 0; i < rules.length; i++) {
+    var rule = rules[i];
+    var b = rule._b || cfBounds(rule);
+    if (!b || r < b.r1 || r > b.r2 || c < b.c1 || c > b.c2) continue;
+    var res = evalRule(doc, s, rule, r, c, v);
+    if (res) {
+      out = Object.assign(out || {}, res);
+      if (rule.stopIfTrue) break;
+    }
   }
   return out;
 }
@@ -222,7 +294,7 @@ function mix(c1, c2, t) { const p = x => [parseInt(x.slice(1, 3), 16), parseInt(
 function evalRule(doc, s, rule, r, c, v) {
   const fmt = () => ({ fill: rule.fill || null, color: rule.color || null, b: rule.b || null });
   const n = typeof v === 'number' ? v : null;
-  const val = x => { if (typeof x === 'string' && /^=/.test(x)) return doc.calc.evalFormula(shiftFormula(x.slice(1), r - rule.range.r1, c - rule.range.c1), s, r, c); const p = parseInput(String(x)); return p.v; };
+  const val = x => { if (typeof x === 'string' && /^=-?\d+(\.\d+)?$/.test(x)) return +x.slice(1); if (typeof x === 'string' && /^=/.test(x)) return doc.calc.evalFormula(shiftCached(x.slice(1), r - rule.range.r1, c - rule.range.c1), s, r, c); const p = parseInput(String(x)); return p.v; };
   switch (rule.type) {
     case 'cell': {
       if (v == null || v === '') return null;
@@ -236,7 +308,7 @@ function evalRule(doc, s, rule, r, c, v) {
     case 'duplicate': case 'unique': { if (v == null || v === '') return null; const st = rangeStats(doc, s, rule); const cnt = st.counts.get(typeof v === 'string' ? v.toLowerCase() : v) || 0; return (rule.type === 'duplicate' ? cnt > 1 : cnt === 1) ? fmt() : null; }
     case 'top': case 'bottom': { if (n == null) return null; const st = rangeStats(doc, s, rule); let k = rule.n || 10; if (rule.percent) k = Math.max(1, Math.floor(st.n * k / 100)); const thr = rule.type === 'top' ? st.sorted[st.n - k] : st.sorted[k - 1]; return (rule.type === 'top' ? n >= thr : n <= thr) ? fmt() : null; }
     case 'aboveavg': case 'belowavg': { if (n == null) return null; const st = rangeStats(doc, s, rule); return (rule.type === 'aboveavg' ? n > st.avg : n < st.avg) ? fmt() : null; }
-    case 'formula': { const res = doc.calc.evalFormula(shiftFormula(String(rule.formula).replace(/^=/, ''), r - rule.range.r1, c - rule.range.c1), s, r, c); return res === true || (typeof res === 'number' && res !== 0) ? fmt() : null; }
+    case 'formula': { const res = doc.calc.evalFormula(shiftCached(String(rule.formula).replace(/^=/, ''), r - rule.range.r1, c - rule.range.c1), s, r, c); return res === true || (typeof res === 'number' && res !== 0) ? fmt() : null; }
     case 'blank': return (v == null || v === '') ? fmt() : null;
     case 'error': return v instanceof Err ? fmt() : null;
     case 'databar': { if (n == null) return null; const st = rangeStats(doc, s, rule); const lo = Math.min(0, st.min), hi = st.max; return { bar: { ratio: hi === lo ? 1 : (n - lo) / (hi - lo), color: rule.color || '#638ec6' } }; }

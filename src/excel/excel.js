@@ -18,6 +18,10 @@ import { readXlsx, writeXlsx, readCsv, writeCsv, sheetToHtml } from './xlsx.js';
 import { Objects } from './objects.js';
 import { templates as xlTemplates, applyTemplate } from './templates.js';
 
+function bookCopy(j) { // sao chép độc lập (chuỗi dùng chung) để hoàn tác không bị ghi đè lên chính ảnh chụp
+  const cp = v => { if (!v || typeof v !== 'object') return v; if (Array.isArray(v)) return v.map(cp); if (Object.getPrototypeOf(v) !== Object.prototype || Object.isFrozen(v)) return v; const o = {}; for (const k in v) if (k === '_lazyLoad' || k === '_lazyPath' || k.charAt(0) !== '_') o[k] = cp(v[k]); return o; };
+  const o = Object.assign({}, j, { names: cp(j.names), ops: (j.ops || []).slice() }); o.sheets = j.sheets.map(s => { const q = {}; for (const k in s) q[k] = k === 'cells' ? s.cells.map(a => [a[0], a[1], a[2], a[3], cp(a[4]), cp(a[5])]) : k === '_lazyLoad' ? s[k] : cp(s[k]); return q; }); return o;
+}
 export class ExcelDoc extends Doc {
   static get kind() { return 'excel'; }
   static templates() { return xlTemplates(); }
@@ -40,12 +44,26 @@ export class ExcelDoc extends Doc {
     else if (ext === 'xls' || ext === 'xlt') { if (bytes[0] === 0xD0 && bytes[1] === 0xCF) { const { readXls } = await import('../formats/legacy.js'); const M = await import('./model.js'); readXls(this.wb, bytes, { internStyle: M.internStyle }); } else if (bytes[0] === 0x50 && bytes[1] === 0x4B) await readXlsx(this.wb, bytes); else { const t = new TextDecoder('utf-8').decode(bytes); if (/<Workbook|<\?mso-application/.test(t)) { const { readXml2003 } = await import('../formats/extra.js'); const M = await import('./model.js'); readXml2003(this.wb, t, M); } else readCsv(this.wb, bytes, '\t', name); } }
     else if (ext === 'xml') { const t = new TextDecoder('utf-8').decode(bytes); const { readXml2003 } = await import('../formats/extra.js'); const M = await import('./model.js'); readXml2003(this.wb, t, M); }
     else if (ext === 'ods' || ext === 'ots') { const { readOds } = await import('../formats/odf.js'); const M = await import('./model.js'); await readOds(this.wb, bytes, { internStyle: M.internStyle, colIndex: M.colIndex, dateToSerial: M.dateToSerial }); }
-    else await readXlsx(this.wb, bytes);
+    else { await readXlsx(this.wb, bytes); if (!this.wb.fullCalcOnLoad) this.calc.adopt(); }   // v0.2.1: sổ lớn dùng giá trị đã lưu, không tính lại từ đầu khi mở
     if (!this.wb.sheets.length) this.wb.addSheet();
     this.afterLoad();
   }
   async restore(native) { this.wb = wbFromJSON(native); this.calc = new Calc(this.wb); this.afterLoad(); }
-  snapshot() { return wbToJSON(this.wb); }
+  // Range.Insert / Range.Delete trong macro: dịch ô kèm công thức, vùng tên, biểu đồ như lệnh trên giao diện (v0.2.1)
+  structOp(s, rg, ins, axis) {
+    const row = rg.c1 === 0 && rg.c2 >= MAX_COLS - 1, col = rg.r1 === 0 && rg.r2 >= MAX_ROWS - 1;
+    if (row) { const n = rg.r2 - rg.r1 + 1; X.shiftAll(this, s, 'r', rg.r1, ins ? n : -n); }
+    else if (col) { const n = rg.c2 - rg.c1 + 1; X.shiftAll(this, s, 'c', rg.c1, ins ? n : -n); }
+    else X.shiftCells(this, rg, axis === 'r' ? 'down' : 'right', ins, s);
+    s.rev++;
+  }
+  x(name) { return X[name].apply(null, [this].concat([].slice.call(arguments, 1))); }   // gọi lệnh trong cmds.js theo tên (dùng cho kiểm thử)
+  snapshot() { if (this.wb.sheets.some(s => s._lazyLoad)) { this.loadAll(); return null; } return wbToJSON(this.wb); }   // v0.2.1: chưa nạp hết trang thì chưa chụp (trước đây bản tự lưu thiếu các trang chưa mở)
+  // v0.2.1: nạp nốt các trang chưa mở, dùng khi cần cả sổ (tìm trong cả sổ, bản tự lưu, xuất định dạng khác)
+  loadAll() {
+    if (this._la) return this._la; if (!this.wb.sheets.some(s => s._lazyLoad)) return Promise.resolve();
+    return (this._la = (async () => { for (const s of this.wb.sheets.slice()) if (s._lazyLoad) { try { await s._lazyLoad(); } catch (e) { console.warn(e); } delete s._lazyLoad; await new Promise(r => setTimeout(r, 0)); } this._la = null; this.calc.graph = null; this.recalc(); if (this.grid) this.grid.redraw(); })());
+  }
   afterLoad() {
     this.wb.props.name = this.name;
     this.recalc();
@@ -56,7 +74,7 @@ export class ExcelDoc extends Doc {
   saveFormats() { return [['xlsx', 'Sổ làm việc Excel', 'sheet'], ['xlsm', 'Sổ làm việc Excel có Macro (*.xlsm)', 'square-code'], ['csv', 'CSV UTF-8 (phân cách bằng dấu phẩy)', 'file-spreadsheet'], ['tsv', 'Văn bản phân cách Tab', 'file-text'], ['html', 'Trang web (HTML)', 'globe'], ['json', 'Dữ liệu JSON', 'braces'], ['ods', 'Bảng tính OpenDocument (*.ods)', 'sheet'], ['xltx', 'Mẫu Excel (*.xltx)', 'file-plus'], ['xml2003', 'Bảng tính XML 2003 (*.xml)', 'file-code', 'xml'], ['txtu', 'Văn bản Unicode (*.txt)', 'file-text', 'txt'], ['slk', 'SYLK — Symbolic Link (*.slk)', 'file'], ['dif', 'DIF — Data Interchange Format (*.dif)', 'file'], ['mht', 'Trang web một tệp (*.mht)', 'globe']]; }
   async save(ext) {
     if (this.grid.editing) this.grid.commit();
-    for (const s of this.wb.sheets) { if (s._lazyLoad) { try { await s._lazyLoad(); delete s._lazyLoad; } catch (e) {} } }
+    if (!this.wb._xp || !/^xls[xm]$/.test(ext)) await this.loadAll();   // lưu vào gói gốc thì trang chưa mở được giữ nguyên, không cần nạp
     if (ext === 'xlsx') { if (this.wb.vba && this.wb.vba.modules && this.wb.vba.modules.length && !this._vbaWarned) { this._vbaWarned = true; toast('Sổ làm việc có macro VBA — định dạng .xlsx không lưu macro. Hãy dùng "Lưu như" > .xlsm để giữ macro.', 'err', 6000); } return writeXlsx(this.wb); }
     if (ext === 'xlsm') return writeXlsx(this.wb, { macro: true });
     if (ext === 'xltx') { const X = await import('../formats/extra.js'); return X.retypePackage(await writeXlsx(this.wb), X.CT.xlsx, X.CT.xltx); }
@@ -361,7 +379,7 @@ export class ExcelDoc extends Doc {
   snapRange(s, rg) {
     if (rg === 'sheet' || !rg) return { whole: true, json: X.sheetState(s) };
     if (rg === 'props') return { props: true, json: X.sheetProps(s) };
-    if (rg === 'book') return { book: true, json: wbToJSON(this.wb) };
+    if (rg === 'book') return { book: true, json: bookCopy(wbToJSON(this.wb)) };
     const u = s.used();
     const R = { r1: rg.r1, c1: rg.c1, r2: Math.min(rg.r2, Math.max(u.r2, rg.r1)), c2: Math.min(rg.c2, Math.max(u.c2, rg.c1)) };
     const cells = [];
@@ -370,7 +388,7 @@ export class ExcelDoc extends Doc {
     return { range: R, cells, merges: s.merges.slice(), rowH: Object.assign({}, s.rowH) };
   }
   restoreSnap(s, snap) {
-    if (snap.book) { const wb2 = wbFromJSON(snap.json); this.wb.sheets = wb2.sheets; this.wb.sheets.forEach(x => { x.wb = this.wb; }); this.wb.names = wb2.names; this.wb.active = Math.min(this.wb.active, this.wb.sheets.length - 1); this.calc = new Calc(this.wb); this.renderTabs(); return; }
+    if (snap.book) { const wb2 = wbFromJSON(bookCopy(snap.json)); this.wb.sheets = wb2.sheets; this.wb._ops = wb2._ops; this.wb.sheets.forEach(x => { x.wb = this.wb; }); this.wb.names = wb2.names; this.wb.active = Math.min(this.wb.active, this.wb.sheets.length - 1); this.calc = new Calc(this.wb); this.renderTabs(); return; }
     if (snap.whole) { X.applySheetState(s, snap.json); return; }
     if (snap.props) { X.applySheetProps(s, snap.json); return; }
     const R = snap.range; const del = [];
@@ -414,9 +432,11 @@ export class ExcelDoc extends Doc {
   }
   recalc(force) {
     if (this.wb.calcMode === 'manual' && !force) return;
-    const circ = this.calc.recalc();
+    const circ = this.calc.recalc(!!force);
     if (circ && !this._circWarned) { this._circWarned = true; toast('Cảnh báo tham chiếu vòng tại ' + circ.sheet + '!' + addr(circ.r, circ.c) + ' — công thức tham chiếu tới chính nó.', 'err', 5000); }
     if (!circ) this._circWarned = false;
+    // v0.2.1: công thức tham chiếu tới trang tính chưa nạp → nạp rồi tính lại
+    const need = this.calc.needLoad; if (need && need.size) { this.calc.needLoad = null; const l = Array.from(need); (async () => { for (const s of l) if (s._lazyLoad) { try { await s._lazyLoad(); } catch (e) { console.warn(e); } delete s._lazyLoad; } this.recalc(force); if (this.grid) this.grid.redraw(); })(); }
   }
   undo() { if (this.grid.editing) { this.grid.cancel(); return; } const u = this.undoStack.pop(); if (!u) return; u.undo(); this.redoStack.push(u); if (u.sheet && u.sheet !== this.wb.cur && this.wb.sheets.indexOf(u.sheet) >= 0) this.activateSheet(u.sheet); this.afterChange(); toast('Hoàn tác: ' + u.label); }
   redo() { const u = this.redoStack.pop(); if (!u) { if (this.lastChange && this.redoStack.length === 0) return; return; } u.redo(); this.undoStack.push(u); this.afterChange(); toast('Làm lại: ' + u.label); }

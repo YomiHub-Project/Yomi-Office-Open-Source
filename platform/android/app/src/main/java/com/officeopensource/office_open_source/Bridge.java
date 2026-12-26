@@ -434,6 +434,13 @@ public class Bridge {
         }
     }
 
+    // v0.2.1: chiếu trang trình bày ra màn hình thứ hai
+    private SecondScreen second;
+    @JavascriptInterface public boolean extOpen() { a.runOnUiThread(() -> { if (second == null) second = new SecondScreen(a); second.open(); }); return true; }
+    @JavascriptInterface public void extPush(String json) { a.runOnUiThread(() -> { if (second != null) second.push(json); }); }
+    @JavascriptInterface public void extClose() { a.runOnUiThread(this::extRelease); }
+    void extRelease() { if (second != null) { second.close(); second = null; } }
+
     @JavascriptInterface public String getDisplayInfo() {
         try {
             JSONObject res = new JSONObject();
@@ -483,6 +490,39 @@ public class Bridge {
             return "{\"ip\":\"127.0.0.1\"}";
         }
     }
+
+    // v0.2.1: Đọc to văn bản. WebView Android không có speechSynthesis nên dùng TextToSpeech của hệ thống; trả lời qua window.__oosTts(id, ok)
+    private android.speech.tts.TextToSpeech tts; private int ttsState; private String[] ttsWait;
+    @JavascriptInterface public void ttsSpeak(final String text, final String lang, final float rate, final String id) {
+        a.runOnUiThread(() -> {
+            if (ttsState == 2) { speakNow(text, lang, rate, id); return; }
+            ttsWait = new String[]{ text, lang, String.valueOf(rate), id };
+            if (ttsState == 1) return;
+            ttsState = 1;
+            tts = new android.speech.tts.TextToSpeech(a.getApplicationContext(), st -> a.runOnUiThread(() -> {
+                String[] w = ttsWait; ttsWait = null;
+                if (st != android.speech.tts.TextToSpeech.SUCCESS) { ttsState = 0; if (w != null) ttsReply(w[3], false); return; }
+                ttsState = 2;
+                tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    @Override public void onStart(String u) { }
+                    @Override public void onDone(String u) { ttsReply(u, true); }
+                    @Override public void onError(String u) { ttsReply(u, false); }
+                });
+                if (w != null) speakNow(w[0], w[1], Float.parseFloat(w[2]), w[3]);
+            }));
+        });
+    }
+    private void speakNow(String text, String lang, float rate, String id) {
+        try {
+            int r = tts.setLanguage(java.util.Locale.forLanguageTag(lang));
+            if (r == android.speech.tts.TextToSpeech.LANG_MISSING_DATA || r == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) { ttsReply(id, false); return; }
+            tts.setSpeechRate(rate);
+            if (tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id) != android.speech.tts.TextToSpeech.SUCCESS) ttsReply(id, false);
+        } catch (Exception e) { ttsReply(id, false); }
+    }
+    private void ttsReply(final String id, final boolean ok) { a.runOnUiThread(() -> { try { a.web.evaluateJavascript("window.__oosTts&&window.__oosTts(" + JSONObject.quote(id) + "," + ok + ")", null); } catch (Exception ignored) {} }); }
+    @JavascriptInterface public void ttsStop() { a.runOnUiThread(() -> { ttsWait = null; try { if (tts != null) tts.stop(); } catch (Exception ignored) {} }); }
+    void ttsRelease() { ttsWait = null; ttsState = 0; try { if (tts != null) { tts.stop(); tts.shutdown(); tts = null; } } catch (Exception ignored) {} }
 
     @JavascriptInterface public void setKeepScreenOn(boolean keep) {
         a.runOnUiThread(() -> {

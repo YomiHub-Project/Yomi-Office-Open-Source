@@ -1,0 +1,3 @@
+﻿Get-CimInstance Win32_Process | Where-Object { $_.Name -match "robocopy|light|candle|csc|makeappx|signtool|7z|tar|powershell|heat|makensis" -and $_.CommandLine } | ForEach-Object { $p = Get-Process -Id $_.ProcessId -EA SilentlyContinue; $c = [string]$_.CommandLine; "{0} {1} cpu={2:n0}s start={3:HH:mm} {4}" -f $_.ProcessId, $_.Name, $p.CPU, $p.StartTime, $c.Substring(0,[math]::Min(150,$c.Length)) }
+"---- build dir recent"
+Get-ChildItem "$((Split-Path -Parent $PSScriptRoot))\build" -Recurse -File -EA SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 5 | ForEach-Object { "{0:HH:mm:ss} {1:n1}MB {2}" -f $_.LastWriteTime, ($_.Length/1MB), $_.FullName }

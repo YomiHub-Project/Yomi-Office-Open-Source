@@ -1,6 +1,7 @@
 // Formula engine: tokenizer, Pratt parser, evaluator, reference shifting, calculation (with dynamic-array spill)
 import { Err, E, errOf, isErr, colIndex, colName, key, MAX_ROWS, MAX_COLS, parseAddr } from './model.js';
 import { generalNumber, parseInput } from './numfmt.js';
+import { Graph, BIG, snapshot, diff, sameVal, MISSING } from './calcgraph.js';
 
 // ------------------------------------------------------------------ tokenizer
 const RE_ERR = /^#(DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!)/i;
@@ -14,6 +15,7 @@ export function tokenize(src) {
     if (ch === '"') { let j = i + 1, s = ''; while (j < n) { if (src[j] === '"') { if (src[j + 1] === '"') { s += '"'; j += 2; continue; } break; } s += src[j++]; } push('str', s); i = j + 1; continue; }
     // v0.1.9: hàm/trường dấu chấm (A2.Team, A2.SetFields(…), (30).SetFields(…)) — chỉ khi '.' đứng ngay sau một giá trị
     if (ch === '.' && toks.length && /^(ref|rp|sref|str)$/.test(toks[toks.length - 1].t) && /[A-Za-z_À-ỹ]/.test(src[i + 1] || '')) { push('dot'); i++; continue; }
+    if (ch === '#' && toks.length && toks[toks.length - 1].t === 'ref' && toks[toks.length - 1].v.kind === 'cell' && !/[A-Za-z]/.test(src[i + 1] || '')) { push('hash'); i++; continue; }   // v0.2.1: A1# = cả vùng tràn
     if (ch === '#') { const m = RE_ERR.exec(src.slice(i)); if (m) { push('err', m[0].toUpperCase()); i += m[0].length; continue; } }
     // sheet-qualified reference: 'My Sheet'!A1 or Sheet1!A1:B2 or [Book.xlsx]Sheet1!A1
     let sheet = null, j = i;
@@ -33,8 +35,9 @@ export function tokenize(src) {
       if (c1 < MAX_COLS && c2 < MAX_COLS) { i = j + m[0].length; push('ref', { sheet, r1: 0, c1, r2: MAX_ROWS - 1, c2, ar1: true, ar2: true, ac1: !!m[1], ac2: !!m[3], kind: 'col' }, { p: st }); continue; }
     }
     m = /^(\$?)(\d{1,7}):(\$?)(\d{1,7})(?![\w(])/.exec(rest);
-    if (m && (sheet || toks.length === 0 || /^(op|lp|comma|semi)$/.test(toks[toks.length - 1].t))) { i = j + m[0].length; push('ref', { sheet, r1: +m[2] - 1, c1: 0, r2: +m[4] - 1, c2: MAX_COLS - 1, ar1: !!m[1], ar2: !!m[3], ac1: true, ac2: true, kind: 'row' }, { p: st }); continue; }
+    if (m && (sheet || toks.length === 0 || /^(op|lp|fn|at|comma|semi)$/.test(toks[toks.length - 1].t))) { i = j + m[0].length; push('ref', { sheet, r1: +m[2] - 1, c1: 0, r2: +m[4] - 1, c2: MAX_COLS - 1, ar1: !!m[1], ar2: !!m[3], ac1: true, ac2: true, kind: 'row' }, { p: st }); continue; }
     if (sheet) { // Sheet!Name
+      if (/^#REF!/i.test(rest)) { push('err', '#REF!'); i = j + 5; continue; }   // v0.2.1: Sheet!#REF! (ô nguồn đã bị xóa) → #REF!, không phải #NAME?
       const mm = /^[A-Za-z_\\][\w.]*/.exec(rest); if (mm) { push('name', mm[0], { sheet }); i = j + mm[0].length; continue; }
     }
     m = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i));
@@ -60,7 +63,7 @@ export function tokenize(src) {
     if (ch === ';') { push('semi'); i++; continue; }
     if (ch === '{') { push('lb'); i++; continue; }
     if (ch === '}') { push('rb'); i++; continue; }
-    if (ch === '@') { i++; continue; } // implicit intersection operator: ignore
+    if (ch === '@') { push('at'); i++; continue; }   // v0.2.1: giao ngầm — lấy ô cùng hàng/cột (trước đây bỏ qua nên =@A1:A6 tràn thành mảng)
     throw new Err('#NAME?');
   }
   return toks;
@@ -88,13 +91,16 @@ export function parse(src) {
   function unary() {
     const t = peek();
     if (t && t.t === 'op' && (t.v === '-' || t.v === '+')) { next(); const a = expr(7); return t.v === '-' ? { t: 'neg', a } : a; }
+    if (t && t.t === 'at') { next(); const a = expr(BIN[':']); return { t: 'single', a, p: t.p, q: toks[p] ? endOf(p) : src.replace(/\s+$/, "").length }; }
     return primary();
   }
+  function endOf(i) { let e = toks[i].p; while (e > 0 && /\s/.test(src[e - 1])) e--; return e; }
   function primary() {
     let node = primary0();
     for (;;) {
       const pk = peek(); if (!pk) break;
-      if (pk.t === 'lp' && (node.t === 'fn' || node.t === 'paren' || node.t === 'name')) { next(); node = { t: 'invoke', f: node, args: callArgs() }; continue; }
+      if (pk.t === 'lp' && (node.t === 'fn' || node.t === 'paren' || node.t === 'name' || node.t === 'invoke')) { next(); node = { t: 'invoke', f: node, args: callArgs() }; continue; }
+      if (pk.t === 'hash') { next(); node = { t: 'anchor', a: node, p: node.p, q: pk.p }; continue; }
       if (pk.t === 'dot') {   // v0.1.9: value.Func(args) → .FUNC(value, args); value.Field → FIELDVALUE(value, "Field")
         next(); const t2 = peek(); if (!t2) throw E.VALUE;
         if (t2.t === 'fn') { const call = primary0(); node = { t: 'fn', n: '.' + call.n, args: [node].concat(call.args) }; continue; }
@@ -113,9 +119,9 @@ export function parse(src) {
       case 'str': return { t: 'str', v: t.v };
       case 'bool': return { t: 'bool', v: t.v };
       case 'err': return { t: 'err', v: errOf(t.v) };
-      case 'ref': return { t: 'ref', ref: t.v };
-      case 'sref': return { t: 'sref', table: t.v, spec: t.spec };
-      case 'name': return { t: 'name', n: t.v, sheet: t.sheet || null };
+      case 'ref': return { t: 'ref', ref: t.v, p: t.p };
+      case 'sref': return { t: 'sref', table: t.v, spec: t.spec, p: t.p };
+      case 'name': return { t: 'name', n: t.v, sheet: t.sheet || null, p: t.p };
       case 'lp': { const e = expr(0); if (!peek() || peek().t !== 'rp') throw E.VALUE; next(); return { t: 'paren', a: e }; }
       case 'lb': {
         const rows = [[]];
@@ -161,6 +167,11 @@ export function parse(src) {
   return ast;
 }
 
+// v0.2.1: định dạng có điều kiện / kiểm tra dữ liệu phân tích lại cùng một công thức cho từng ô mỗi lần vẽ → giữ cây cú pháp và công thức đã dịch
+let PC = new Map(), SC = new Map();
+export function parseCached(src) { let a = PC.get(src); if (a === undefined) { if (PC.size > 20000) PC = new Map(); a = parse(src); PC.set(src, a); } return a; }
+export function shiftCached(f, dr, dc) { if (!dr && !dc) return f; const k = dr + ',' + dc + ',' + f; let a = SC.get(k); if (a === undefined) { if (SC.size > 20000) SC = new Map(); a = shiftFormula(f, dr, dc); SC.set(k, a); } return a; }
+
 // ------------------------------------------------------------------ values
 export class Ref { constructor(sheet, r1, c1, r2, c2, sheets) { this.sheet = sheet; this.r1 = r1; this.c1 = c1; this.r2 = r2; this.c2 = c2; this.sheets = sheets || (sheet ? [sheet] : []); } get rows() { return this.r2 - this.r1 + 1; } get cols() { return this.c2 - this.c1 + 1; } }
 export class Lambda { constructor(params, body, env) { this.params = params; this.body = body; this.env = env; } }
@@ -172,7 +183,7 @@ export function num(v) {
   if (v == null) return 0;
   if (typeof v === 'boolean') return v ? 1 : 0;
   if (v instanceof Err) return v;
-  if (typeof v === 'string') { if (v.trim() === '') return E.VALUE; const p = parseInput(v); return typeof p.v === 'number' ? p.v : E.VALUE; }
+  if (typeof v === 'string') { if (v.trim() === '') return E.VALUE; if (/^\s*0\d+\s*$/.test(v)) return +v; const p = parseInput(v); return typeof p.v === 'number' ? p.v : E.VALUE; }
   if (v && v._entity) return v.basic !== undefined ? num(v.basic) : E.VALUE;   // v0.1.9: số có thêm trường vẫn tính được; thực thể → #VALUE!
   return E.VALUE;
 }
@@ -209,8 +220,32 @@ export const FN = {};
 export function defFn(name, f, opts) { FN[name] = Object.assign({ f }, opts || {}); }
 
 // ------------------------------------------------------------------ evaluation
+// v0.2.1: trạng thái tính nằm ngay trên ô (x._rs = số lượt·2 + 1 đang tính / + 2 đã xong), thay cho Map khóa chuỗi "Sheet!key" — nhanh hơn nhiều với sổ > 50.000 công thức
+let RUN = 0;
+const VEC_MAX = 3e6;   // tổng số phần tử cột được giữ trong bộ nhớ đệm tra cứu của một lượt tính
 export class Calc {
-  constructor(wb) { this.wb = wb; this.stack = []; this.state = new Map(); this.circular = null; this.pass = 0; this.volatileHit = false; }
+  constructor(wb) { this.wb = wb; this.stack = []; this.run = ++RUN; this.circular = null; this.pass = 0; this.volatileHit = false; this._used = null; this._vec = null; this._vecN = 0; this._circN = 0; this._ext = false; this.inc = false; this.graph = null; this.lastMode = ''; }
+  // công thức chạm tới trang tính chưa nạp: giữ giá trị đã lưu, ghi lại để ExcelDoc.recalc nạp trang rồi tính lại
+  lazyHit(s) { (this.needLoad = this.needLoad || new Set()).add(s); this._ext = true; }
+  // vùng đã dùng của trang tính; trong một lượt tính chỉ quét một lần (trước đây mỗi VLOOKUP/SUMIFS quét lại cả trang)
+  usedOf(sheet) { if (!this._used) return sheet.used(); let u = this._used.get(sheet); if (!u) this._used.set(sheet, u = sheet.used()); return u; }
+  // giá trị một cột (r1..r2) dạng mảng phẳng, dùng lại trong cùng lượt tính. KHÔNG được sửa mảng trả về.
+  colVec(sheet, c, r1, r2) {
+    const u = this.usedOf(sheet); r2 = Math.min(r2, Math.max(u.r2, r1));
+    const m = this._vec; let bySheet = null, k = null;
+    if (m) { bySheet = m.get(sheet); if (!bySheet) m.set(sheet, bySheet = new Map()); k = c + ':' + r1 + ':' + r2; const hit = bySheet.get(k); if (hit) { hit.n++; return hit; } }
+    const c0 = this._circN; const v = new Array(r2 - r1 + 1); for (let r = r1; r <= r2; r++) v[r - r1] = this.cellValue(sheet, r, c);
+    const o = { v, n: 1, ix: null };
+    if (m && c0 === this._circN && this._vec === m) { if (this._vecN + v.length > VEC_MAX) { m.clear(); this._vecN = 0; bySheet = new Map(); m.set(sheet, bySheet); } this._vecN += v.length; bySheet.set(k, o); }   // có tham chiếu vòng → không giữ
+    return o;
+  }
+  // chỉ mục giá trị → danh sách vị trí (chữ không phân biệt hoa thường; chuỗi số có thêm khóa số); null khi cột mới dùng ít lần
+  vecIndex(o) {
+    if (o.ix || o.n < 3) return o.ix;
+    const ix = o.ix = new Map(); const add = (k, i) => { const a = ix.get(k); if (a) a.push(i); else ix.set(k, [i]); };
+    for (let i = 0; i < o.v.length; i++) { const x = o.v[i]; if (typeof x === 'number') add(x, i); else if (typeof x === 'string') { add(x.toLowerCase(), i); if (x.trim() !== '' && !isNaN(+x)) add(+x, i); } }
+    return ix;
+  }
   sheetOf(name, ctx) {
     if (!name) return ctx.sheet;
     let targetWb = this.wb;
@@ -235,6 +270,7 @@ export class Calc {
       if (targetWb === this.wb && typeof window !== 'undefined' && window.OOS_EXTERNAL_WORKBOOKS && window.OOS_EXTERNAL_WORKBOOKS[rawWbName]) {
         targetWb = window.OOS_EXTERNAL_WORKBOOKS[rawWbName];
       }
+      if (targetWb === this.wb) { this._ext = true; throw E.REF; }   // v0.2.1: sổ ngoài chưa mở → computeCell giữ giá trị đã lưu như Excel
     }
     if (!cleanName && targetWb !== this.wb && targetWb.sheets && targetWb.sheets.length) {
       return targetWb.sheets[0];
@@ -252,6 +288,7 @@ export class Calc {
     }
     const s = targetWb.sheet(cleanName);
     if (!s) throw E.REF;
+    if (s._lazyLoad) this.lazyHit(s);
     return s;
   }
   // value of a cell, computing formulas on demand
@@ -259,17 +296,17 @@ export class Calc {
     const x = sheet.cells.get(key(r, c));
     if (!x) { const sp = sheet.spill.get(key(r, c)); return sp ? sp.v : null; }
     if (x.f) {
-      const sk = sheet.name + '!' + key(r, c);
-      const st = this.state.get(sk);
-      if (st === 2) return x.v === undefined ? null : x.v;
-      if (st === 1) { this.circular = this.circular || { sheet: sheet.name, r, c }; return 0; }
+      const st = x._rs;
+      if (st === this.run * 2 + 2) return x.v === undefined ? null : x.v;
+      if (this.inc && !x._d && st !== undefined) return x.v === undefined ? null : x.v;   // v0.2.1: tính tăng dần — ô không bị ảnh hưởng giữ nguyên
+      if (st === this.run * 2 + 1) { this._circN++; this.circular = this.circular || { sheet: sheet.name, r, c }; return 0; }
       this.computeCell(sheet, r, c, x);
     }
     return x.v === undefined ? null : x.v;
   }
   computeCell(sheet, r, c, x) {
-    const sk = sheet.name + '!' + key(r, c);
-    this.state.set(sk, 1);
+    x._rs = this.run * 2 + 1; if (x._d) x._d = false;
+    const ext0 = this._ext, keep = x.v != null && (x._src === undefined || x._src === x.f || x._pre); if (x._pre) x._pre = false; this._ext = false;
     let v;
     try {
       if (!x._ast || x._src !== x.f) { x._src = x.f; try { x._ast = parse(x.f); } catch (e) { x._ast = { t: 'err', v: e instanceof Err ? e : E.NAME }; } }
@@ -277,10 +314,12 @@ export class Calc {
       if (v instanceof Ref) v = this.deref(v, true);
       if (v instanceof Lambda) v = E.CALC;
       if (isArr(v)) v = this.spill(sheet, r, c, v);
-      if (v === undefined) v = null;
+      if (v == null) v = 0;   // v0.2.1: =A1 với A1 trống cho 0 như Excel (trước đây để trống)
     } catch (e) { v = e instanceof Err ? e : (console.warn(e), E.VALUE); }
+    if (this._ext && keep) v = x.v;
+    this._ext = ext0;
     x.v = v;
-    this.state.set(sk, 2);
+    x._rs = this.run * 2 + 2;
     return v;
   }
   spill(sheet, r, c, arr) {
@@ -300,30 +339,75 @@ export class Calc {
     let v0 = arr[0][0]; if (v0 instanceof Ref) v0 = this.deref(v0, true);
     return v0 == null ? 0 : v0;
   }
-  recalc() {
-    this.state = new Map(); this.circular = null;
-    const prevSpill = this.wb.sheets.map(s => s.spill.size);
+  // Sổ lớn vừa mở từ .xlsx: tin giá trị đã lưu như Excel, chỉ tính ô thiếu giá trị và hàm biến động
+  adopt() {
+    let n = 0; for (const s of this.wb.sheets) s.cells.forEach(x => { if (x.f) n++; }); if (n < BIG) return false;
+    for (const s of this.wb.sheets) s.cells.forEach(x => { if (x.f) x._rs = 0; });
+    snapshot(this.wb); for (const s of this.wb.sheets) s.cells.forEach(x => { if (x.f && x.v == null) x._lv = MISSING; });
+    this.inc = true; this.graph = null; return true;
+  }
+  recalcInc() {
+    if (!this.inc && !this.graph) return false;
+    if (this.circular || this.wb.sheets.some(s => s.spill.size)) return false;
+    const d = diff(this.wb, 20000); if (!d) return false;
+    let G = this.graph; if (G && G.sig !== Graph.sig(this.wb)) return false;
+    if (!G) G = this.graph = new Graph(this, FN, parse, Ref).build();
+    else { d.gone.forEach(a => { const m = G.recs.get(a[0]), r = m && m.get(a[1]); if (r) { G.kill(r); m.delete(a[1]); } }); d.forms.forEach(a => G.add(a[0], a[1], a[2])); }
+    const forms = []; d.forms.forEach(a => { const m = G.recs.get(a[0]), r = m && m.get(a[1]); if (r) forms.push(r); });
+    const always = Array.from(G.always);
+    if (G.ext.size && typeof window !== 'undefined' && (window.OOS_EXTERNAL_WORKBOOKS || (window.OOS && (window.OOS.docs || []).filter(x => x.kind === 'excel').length > 1))) G.ext.forEach(r => always.push(r));
+    this.inc = true; let total = 0;
+    const compute = list => {   // mỗi đợt một lượt chạy riêng để không đọc lại bộ đệm cột cũ
+      this.run = ++RUN; this._used = new Map(); this._vec = new Map(); this._vecN = 0; total += list.length;
+      list.forEach(r => { const x = r.s.cells.get(r.k); if (x && x.f) x._d = true; });
+      list.forEach(r => { const x = r.s.cells.get(r.k); if (x && x._d) this.computeCell(r.s, Math.floor(r.k / 20000), r.k % 20000, x); });
+      list.forEach(r => { if (r.dyn && !r.dead) { const x = r.s.cells.get(r.k), al = G.always.has(r); if (x && x.f) { G.add(r.s, r.k, x); if (!al && G.always.size) { const n2 = G.recs.get(r.s).get(r.k); if (G.always.has(n2) && always.indexOf(n2) < 0) always.push(n2); } } } });
+    };
+    let settled = false;
+    try {
+      const first = G.affected(d.cells, forms); if (first.length) compute(first);
+      // hàm biến động / INDIRECT: tính lại, chỉ lan tiếp khi giá trị thật sự đổi; lặp tới khi ổn định
+      for (let i = 0; i < 8 && !settled; i++) {
+        if (!always.length) { settled = true; break; }
+        const old = always.map(r => { const x = r.s.cells.get(r.k); return x && x.v; }); compute(always);
+        const ch = []; always.forEach((r, j) => { const x = r.s.cells.get(r.k); if (x && !sameVal(x.v, old[j])) ch.push([r.s, r.k]); });
+        if (!ch.length) { settled = true; break; }
+        const next = G.affected(ch, []); if (!next.length) { settled = true; break; } compute(next);
+        if (always.every(r => /^(RAND|NOW|TODAY)/i.test((r.s.cells.get(r.k) || {}).f || ''))) settled = true;
+      }
+    } finally { this._used = null; this._vec = null; this._vecN = 0; }
+    if (!settled) return false;
+    if (this.wb.sheets.some(s => s.spill.size)) return false;   // vừa sinh mảng động → tính đủ như cũ
+    snapshot(this.wb); this.lastMode = 'inc:' + total; return true;
+  }
+  recalc(full) {
+    if (!full && this.recalcInc()) return this.circular;
+    this.inc = false; this.graph = null; this.lastMode = 'full'; let nf = 0;
+    this.circular = null;
+    const prevSpill = this.wb.sheets.some(s => s.spill.size);
     for (const s of this.wb.sheets) { s.spill = new Map(); s.cells.forEach(x => { if (x.spillTo) delete x.spillTo; }); }
-    for (let pass = 0; pass < 6; pass++) {
-      if (pass) this.state = new Map();
-      let computedAny = false;
-      for (const s of this.wb.sheets) s.cells.forEach((x, k) => { if (x.f && this.state.get(s.name + '!' + k) !== 2) { this.computeCell(s, Math.floor(k / 20000), k % 20000, x); computedAny = true; } });
-      const any = this.wb.sheets.some(s => s.spill.size);
-      if (!computedAny) break;
-      if (pass >= 1 && !any && !prevSpill.some(n => n)) break;
-    }
+    try {
+      for (let pass = 0; pass < 6; pass++) {
+        this.run = ++RUN; this._used = new Map(); this._vec = new Map(); this._vecN = 0;
+        const done = this.run * 2 + 2; let computedAny = false;
+        for (const s of this.wb.sheets) s.cells.forEach((x, k) => { if (x.f && x._rs !== done) { nf++; this.computeCell(s, Math.floor(k / 20000), k % 20000, x); computedAny = true; } });
+        if (!computedAny) break;
+        if (!prevSpill && !this.wb.sheets.some(s => s.spill.size)) break;   // v0.2.1: chỉ lặp thêm khi có mảng động (trước đây luôn tính 2 lần)
+      }
+    } finally { this._used = null; this._vec = null; this._vecN = 0; }
+    if (nf >= BIG && !this.circular && !this.wb.sheets.some(s => s.spill.size)) { snapshot(this.wb); this.inc = true; }   // lượt sau chỉ tính phần thay đổi
     return this.circular;
   }
   // evaluate a formula string in a context (used by data validation / conditional formatting / name box)
   evalFormula(src, sheet, r, c) {
-    try { const v = this.eval(parse(src), { sheet, r: r || 0, c: c || 0, env: null }); return v instanceof Ref ? this.deref(v, true) : v; } catch (e) { return e instanceof Err ? e : E.VALUE; }
+    try { const v = this.eval(parseCached(src), { sheet, r: r || 0, c: c || 0, env: null }); return v instanceof Ref ? this.deref(v, true) : v; } catch (e) { return e instanceof Err ? e : E.VALUE; }
   }
   // materialize a Ref as 2D array (clipped to used area unless keepShape)
   deref(ref, toScalarIfSingle) {
     if (!(ref instanceof Ref)) return ref;
     if (ref.r1 === ref.r2 && ref.c1 === ref.c2) { const v = this.cellValue(ref.sheet, ref.r1, ref.c1); return toScalarIfSingle ? v : [[v]]; }
     let { r1, c1, r2, c2 } = ref;
-    if (r2 - r1 > 5000 || c2 - c1 > 500) { const u = ref.sheet.used(); r2 = Math.min(r2, Math.max(u.r2, r1)); c2 = Math.min(c2, Math.max(u.c2, c1)); }
+    if (r2 - r1 > 5000 || c2 - c1 > 500) { const u = this.usedOf(ref.sheet); r2 = Math.min(r2, Math.max(u.r2, r1)); c2 = Math.min(c2, Math.max(u.c2, c1)); }
     const out = [];
     for (let r = r1; r <= r2; r++) { const row = []; for (let c = c1; c <= c2; c++) row.push(this.cellValue(ref.sheet, r, c)); out.push(row); }
     return out;
@@ -380,6 +464,15 @@ export class Calc {
         }
         if (typeof def === 'object' && def.f) return this.eval(def._ast || (def._ast = parse(def.f)), ctx);
         return this.eval(parse(String(def).replace(/^=/, '')), ctx);
+      }
+      case 'single': {
+        const v = this.eval(node.a, ctx); if (!(v instanceof Ref)) return isArr(v) ? v[0][0] : v;
+        if (v.r1 === v.r2 && v.c1 === v.c2) return v;
+        const r = v.r1 === v.r2 ? v.r1 : ctx.r, c = v.c1 === v.c2 ? v.c1 : ctx.c; if (r < v.r1 || r > v.r2 || c < v.c1 || c > v.c2) throw E.VALUE; return new Ref(v.sheet, r, c, r, c);
+      }
+      case 'anchor': {
+        const v = this.eval(node.a, ctx); if (!(v instanceof Ref)) throw E.REF; const x = v.sheet.cells.get(key(v.r1, v.c1)); if (!x || !x.f) throw E.REF; this.cellValue(v.sheet, v.r1, v.c1);
+        const t = x.spillTo; if (!t && x.v === E.SPILL) throw E.REF; return t ? new Ref(v.sheet, v.r1, v.c1, t.r2, t.c2) : v;
       }
       case 'neg': return this.unop(this.eval(node.a, ctx), v => { const n = num(v); return n instanceof Err ? n : -n; });
       case 'pct': return this.unop(this.eval(node.a, ctx), v => { const n = num(v); return n instanceof Err ? n : n / 100; });
@@ -463,7 +556,7 @@ export class Calc {
       throw E.NAME;
     }
     if (def.special) return def.f(node.args, ctx, this);
-    const args = node.args.map(a => this.eval(a, ctx));
+    const args = node.args.map(def.errArgs ? a => { try { return this.eval(a, ctx); } catch (e) { if (e instanceof Err) return e; throw e; } } : a => this.eval(a, ctx));
     if (def.min != null && args.length < def.min) throw E.VALUE;
     // lift scalar functions over array/range args (dynamic arrays)
     if (def.scalar) {
@@ -538,7 +631,8 @@ export function refText(R, dr, dc) {
 }
 // adjust references for inserted/deleted rows or columns on `sheetName`.
 // axis 'r' | 'c', at index, n (positive insert, negative delete)
-export function adjustFormulaForInsert(f, formulaSheet, sheetName, axis, at, n) {
+// band {lo, hi}: chỉ dịch một dải cột (axis 'r') hoặc dải hàng (axis 'c') — "Chèn ô / Xóa ô"; tham chiếu không nằm trọn trong dải thì giữ nguyên như Excel.
+export function adjustFormulaForInsert(f, formulaSheet, sheetName, axis, at, n, band) {
   try {
     const toks = tokenize(f);
     let out = '', last = 0;
@@ -547,6 +641,7 @@ export function adjustFormulaForInsert(f, formulaSheet, sheetName, axis, at, n) 
       const R = Object.assign({}, t.v);
       const target = R.sheet || formulaSheet;
       if (target.toLowerCase() !== sheetName.toLowerCase()) continue;
+      if (band && (R.kind === 'col' || R.kind === 'row' || (axis === 'r' ? R.c1 < band.lo || R.c2 > band.hi : R.r1 < band.lo || R.r2 > band.hi))) continue;
       const start = t.p, len = refLen(f, start);
       let dead = false;
       const mv = (v, isEnd) => {

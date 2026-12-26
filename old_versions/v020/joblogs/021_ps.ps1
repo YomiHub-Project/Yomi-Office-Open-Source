@@ -1,0 +1,2 @@
+﻿Get-CimInstance Win32_Process | Where-Object { $_.Name -match "java|gradle" } | ForEach-Object { "{0} {1} {2:n0}MB {3}" -f $_.ProcessId, $_.Name, ($_.WorkingSetSize/1MB), ($_.CommandLine.Substring(0, [Math]::Min(160, $_.CommandLine.Length))) }
+Get-ChildItem "$((Split-Path -Parent $PSScriptRoot))\src\platform\android\app\build\outputs" -Recurse -Filter *.apk -EA SilentlyContinue | ForEach-Object { "{0:HH:mm} {1:n1}MB {2}" -f $_.LastWriteTime, ($_.Length/1MB), $_.Name }

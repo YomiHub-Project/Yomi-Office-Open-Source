@@ -1,0 +1,1 @@
+﻿Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "gradle|build_v019_android|220_build" -and $_.Name -match "java|powershell" } | ForEach-Object { "{0} {1} {2}" -f $_.ProcessId, $_.Name, $_.CommandLine.Substring(0,[math]::Min(120,$_.CommandLine.Length)) }

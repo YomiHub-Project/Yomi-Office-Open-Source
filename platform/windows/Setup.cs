@@ -1,4 +1,4 @@
-// Yomi-Office Open Source v0.2.0 - Setup (Windows 7+, .NET Framework 4.0+, x86/x64/ARM64)
+// Yomi-Office Open Source v0.2.1 - Setup (Windows 7+, .NET Framework 4.0+, x86/x64/ARM64)
 // Per-user install (no admin), Vietnamese UI, DPI-aware fonts, silent mode: Setup.exe /S [/D=C:\path]
 using System;
 using System.Collections.Generic;
@@ -13,17 +13,17 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Yomi-Office Open Source 0.2.0 Setup")]
+[assembly: AssemblyTitle("Yomi-Office Open Source 0.2.1 Setup")]
 [assembly: AssemblyProduct("Yomi-Office Open Source")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyFileVersion("0.2.1.0")]
 [assembly: AssemblyCompany("Yomi-Office Open Source Project")]
 
 namespace OfficeOpenSourceSetup
 {
     static class Program
     {
-        public const string Ver = "0.2.0";
+        public const string Ver = "0.2.1";
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         public static string DefaultDir { get { return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"), "YomiOfficeOpenSource"); } }
 

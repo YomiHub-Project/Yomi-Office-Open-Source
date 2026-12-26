@@ -8,3 +8,8 @@
 6. **Mỗi thay đổi có kiểm thử**; mỗi lỗi sửa có selftest hoặc ảnh chứng minh.
 7. **Giấy phép**: dự án AGPL (vd Free Claude Code) chỉ **kết nối qua HTTP**, không nhúng mã.
 8. **Bảo mật**: khóa API chỉ lưu trên máy (Windows DPAPI); không đưa khóa/token vào repo hay log.
+
+## v0.2.1
+- Đo trước khi tối ưu: hồ sơ CPU (`Profiler.start` qua CDP) chỉ đúng một hàm chiếm 40% thời gian mở tệp.
+- Excel chỉ tính lại ô bị ảnh hưởng (`excel/calcgraph.js`); hàm dò tìm dùng chỉ mục cột.
+- Bỏ mã không còn ai gọi: 1.590 dòng màn hình DeX cũ, `app.js` nhỏ hơn 65 KB.

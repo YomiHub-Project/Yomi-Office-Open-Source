@@ -1,0 +1,1 @@
+﻿Get-CimInstance Win32_Process -Filter "Name=powershell.exe" | Where-Object { $_.CommandLine -match checkpoint_loop } | ForEach-Object { "{0} {1} start={2}" -f $_.ProcessId, [regex]::Match($_.CommandLine, \d\d\d_checkpoint_loop).Value, $_.CreationDate }

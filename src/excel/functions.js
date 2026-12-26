@@ -37,10 +37,12 @@ export function criteria(c) {
   const s = String(c);
   const m = /^(<=|>=|<>|<|>|=)?([\s\S]*)$/.exec(s);
   const op = m[1] || '=', rhs = m[2];
-  const p = parseInput(rhs); const isNum = typeof p.v === 'number' && rhs.trim() !== '';
+  const p = parseInput(rhs); if (typeof p.v === 'string' && /^\s*0\d+\s*$/.test(rhs)) p.v = +rhs;   // "038086…" khớp cả ô số như Excel
+  const isNum = typeof p.v === 'number' && rhs.trim() !== '';
   if (isNum) {
     const n = p.v;
-    return x => { if (typeof x !== 'number') { if (op === '<>') return true; return false; } switch (op) { case '=': return x === n; case '<>': return x !== n; case '<': return x < n; case '>': return x > n; case '<=': return x <= n; case '>=': return x >= n; } };
+    // v0.2.1: chữ số lưu dạng văn bản (CCCD, mã số "002000000047") cũng khớp điều kiện =/<> như Excel
+    return x => { if (typeof x !== 'number') { const eq = typeof x === 'string' && x.trim() !== '' && +x === n; if (op === '<>') return !eq; return op === '=' && eq; } switch (op) { case '=': return x === n; case '<>': return x !== n; case '<': return x < n; case '>': return x > n; case '<=': return x <= n; case '>=': return x >= n; } };
   }
   if (rhs === '' && op === '=') return x => x == null || x === '';
   if (rhs === '' && op === '<>') return x => !(x == null || x === '');
@@ -48,13 +50,37 @@ export function criteria(c) {
   if (op === '=' || op === '<>') { const re = wild(rhs); return x => { const ok = x != null && !(x instanceof Err) && typeof x !== 'number' && typeof x !== 'boolean' && re.test(String(x)); return op === '=' ? ok : !ok; }; }
   return x => { if (typeof x !== 'string') return false; const c2 = cmp(x, rhs); return op === '<' ? c2 < 0 : op === '>' ? c2 > 0 : op === '<=' ? c2 <= 0 : c2 >= 0; };
 }
+// v0.2.1: lưới giá trị của một đối số: vùng 1 cột dùng cột đệm (colVec) để không chép lại hàng nghìn ô cho mỗi công thức
+function gridOf(calc, v) {
+  if (v instanceof Err) throw v;
+  if (v instanceof Ref && v.c1 === v.c2 && v.sheets.length < 2) { const o = calc.colVec(v.sheet, v.c1, v.r1, v.r2); return { len: o.v.length, vec: o, at: r => o.v[r] }; }
+  const g = arr2(calc, v); return { len: g.length, vec: null, at: (r, c) => (g[r] || [])[c] };
+}
+// khóa chỉ mục cho điều kiện "bằng" đơn giản; undefined = phải quét
+function critKey(c) {
+  if (typeof c === 'number') return c;
+  if (typeof c !== 'string' || c === '' || /^[<>=]/.test(c) || /[*?~]/.test(c) || /^(TRUE|FALSE)$/i.test(c)) return undefined;
+  if (/^\s*0\d+\s*$/.test(c)) return +c;
+  const p = parseInput(c); return typeof p.v === 'number' && c.trim() !== '' ? p.v : c.toLowerCase();
+}
 function ifsCollect(calc, pairs, target) {
   // pairs: [range, crit]...; returns list of [row, col] offsets matching all; uses dims of first range
+  // hits.tail = số ô trống sau vùng đã dùng cũng thỏa điều kiện (COUNTIF(A:A,"")), không liệt kê từng ô
+  if (pairs[0] instanceof Err) throw pairs[0];
   const [rows, cols] = dims(calc, pairs[0]);
-  const grids = []; const preds = [];
-  for (let i = 0; i < pairs.length; i += 2) { const d = dims(calc, pairs[i]); if (d[0] !== rows || d[1] !== cols) throw E.VALUE; grids.push(arr2(calc, pairs[i])); preds.push(criteria(scalar(calc, pairs[i + 1]))); }
-  const hits = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { let ok = true; for (let k = 0; k < grids.length && ok; k++) ok = preds[k]((grids[k][r] || [])[c]); if (ok) hits.push([r, c]); }
+  const grids = []; const preds = []; let cand = null, len = 0;
+  for (let i = 0; i < pairs.length; i += 2) {
+    if (pairs[i] instanceof Err) throw pairs[i];
+    const d = dims(calc, pairs[i]); if (d[0] !== rows || d[1] !== cols) throw E.VALUE;
+    const g = gridOf(calc, pairs[i]), cr0 = scalar(calc, pairs[i + 1]), cr = cr0 == null ? 0 : cr0; grids.push(g);   // v0.2.1: ô điều kiện trống = 0 như Excel (trước đây khớp mọi ô trống)
+    preds.push(criteria(cr)); len = Math.max(len, g.len);
+    if (g.vec) { const k = critKey(cr); if (k !== undefined) { const ix = calc.vecIndex(g.vec); if (ix) { const l = ix.get(k) || []; if (!cand || l.length < cand.length) cand = l; } } }
+  }
+  const hits = []; hits.tail = 0; len = Math.min(len, rows);
+  const test = (r, c) => { for (let k = 0; k < grids.length; k++) if (!preds[k](grids[k].at(r, c))) return; hits.push([r, c]); };
+  if (cand) { for (let i = 0; i < cand.length; i++) test(cand[i], 0); return hits; }
+  for (let r = 0; r < len; r++) for (let c = 0; c < cols; c++) test(r, c);
+  if (len < rows && preds.every(p => p(undefined))) hits.tail = (rows - len) * cols;
   return hits;
 }
 function sortedNums(a) { return a.slice().sort((x, y) => x - y); }
@@ -136,15 +162,16 @@ def('SUMPRODUCT', MATH, 'array1, [array2], ...', 'Tổng các tích của các p
 });
 def('SUMIF', MATH, 'range, criteria, [sum_range]', 'Cộng các ô thỏa mãn điều kiện.', (a, x, c) => {
   const hits = ifsCollect(c, [a[0], a[1]]); const sr = a[2] instanceof Ref ? new Ref(a[2].sheet, a[2].r1, a[2].c1, a[2].r1 + dims(c, a[0])[0] - 1, a[2].c1 + dims(c, a[0])[1] - 1) : (a[2] || a[0]);
-  const g = arr2(c, sr); let s = 0; for (const [r, cc] of hits) { const v = (g[r] || [])[cc]; if (typeof v === 'number') s += v; else if (v instanceof Err) throw v; } return fixf(s);
+  const g = gridOf(c, sr); let s = 0; for (const [r, cc] of hits) { const v = g.at(r, cc); if (typeof v === 'number') s += v; else if (v instanceof Err) throw v; } return fixf(s);
 });
-def('SUMIFS', MATH, 'sum_range, criteria_range1, criteria1, ...', 'Cộng các ô thỏa mãn nhiều điều kiện.', (a, x, c) => { const hits = ifsCollect(c, a.slice(1)); const g = arr2(c, a[0]); let s = 0; for (const [r, cc] of hits) { const v = (g[r] || [])[cc]; if (typeof v === 'number') s += v; } return fixf(s); });
-def('COUNTIF', STAT, 'range, criteria', 'Đếm số ô thỏa mãn điều kiện.', (a, x, c) => ifsCollect(c, [a[0], a[1]]).length);
-def('COUNTIFS', STAT, 'criteria_range1, criteria1, ...', 'Đếm số ô thỏa mãn nhiều điều kiện.', (a, x, c) => ifsCollect(c, a).length);
+def('SUMIFS', MATH, 'sum_range, criteria_range1, criteria1, ...', 'Cộng các ô thỏa mãn nhiều điều kiện.', (a, x, c) => { const hits = ifsCollect(c, a.slice(1)); const g = gridOf(c, a[0]); let s = 0; for (const [r, cc] of hits) { const v = g.at(r, cc); if (typeof v === 'number') s += v; else if (v instanceof Err) throw v; } return fixf(s); });
+def('COUNTIF', STAT, 'range, criteria', 'Đếm số ô thỏa mãn điều kiện.', (a, x, c) => { const h = ifsCollect(c, [a[0], a[1]]); return h.length + h.tail; });
+def('COUNTIFS', STAT, 'criteria_range1, criteria1, ...', 'Đếm số ô thỏa mãn nhiều điều kiện.', (a, x, c) => { const h = ifsCollect(c, a); return h.length + h.tail; });
 def('AVERAGEIF', STAT, 'range, criteria, [average_range]', 'Trung bình các ô thỏa mãn điều kiện.', (a, x, c) => { const hits = ifsCollect(c, [a[0], a[1]]); const g = arr2(c, a[2] || a[0]); const v = hits.map(([r, cc]) => (g[r] || [])[cc]).filter(z => typeof z === 'number'); if (!v.length) throw E.DIV0; return sum(v) / v.length; });
 def('AVERAGEIFS', STAT, 'average_range, criteria_range1, criteria1, ...', 'Trung bình theo nhiều điều kiện.', (a, x, c) => { const hits = ifsCollect(c, a.slice(1)); const g = arr2(c, a[0]); const v = hits.map(([r, cc]) => (g[r] || [])[cc]).filter(z => typeof z === 'number'); if (!v.length) throw E.DIV0; return sum(v) / v.length; });
 def('MAXIFS', STAT, 'max_range, criteria_range1, criteria1, ...', 'Giá trị lớn nhất theo điều kiện.', (a, x, c) => { const hits = ifsCollect(c, a.slice(1)); const g = arr2(c, a[0]); const v = hits.map(([r, cc]) => (g[r] || [])[cc]).filter(z => typeof z === 'number'); return v.length ? Math.max.apply(null, v) : 0; });
 def('MINIFS', STAT, 'min_range, criteria_range1, criteria1, ...', 'Giá trị nhỏ nhất theo điều kiện.', (a, x, c) => { const hits = ifsCollect(c, a.slice(1)); const g = arr2(c, a[0]); const v = hits.map(([r, cc]) => (g[r] || [])[cc]).filter(z => typeof z === 'number'); return v.length ? Math.min.apply(null, v) : 0; });
+['SUMIF', 'SUMIFS', 'COUNTIF', 'COUNTIFS', 'AVERAGEIF', 'AVERAGEIFS', 'MAXIFS', 'MINIFS'].forEach(n => { FN[n].errArgs = true; });   // v0.2.1: điều kiện là lỗi (#REF!) → chỉ khớp ô lỗi, không làm hỏng cả công thức
 function subtotalFn(fnum, vals, calc) {
   const k = fnum % 100; const n = vals;
   switch (k) {
@@ -367,8 +394,9 @@ function lookupApprox(list, v) { // list ascending; last <= v
     const c2 = cmp(x, v); if (c2 <= 0) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
   return ans;
 }
-function exactIndex(list, v) {
+function exactIndex(list, v, calc, vec) {
   if (typeof v === 'string' && /[*?~]/.test(v)) { const re = wild(v); for (let i = 0; i < list.length; i++) if (typeof list[i] === 'string' && re.test(list[i])) return i; return -1; }
+  if (vec && (typeof v === 'string' || typeof v === 'number')) { const ix = calc.vecIndex(vec); if (ix) { const l = ix.get(typeof v === 'string' ? v.toLowerCase() : v); if (l) for (let j = 0; j < l.length; j++) if (typeof list[l[j]] === typeof v) return l[j]; return -1; } }   // v0.2.1 chỉ mục
   for (let i = 0; i < list.length; i++) { const x = list[i]; if (x == null) continue; if (typeof x === typeof v && cmp(x, v) === 0) return i; }
   return -1;
 }
@@ -376,9 +404,9 @@ def('VLOOKUP', LOOK, 'lookup_value, table_array, col_index_num, [range_lookup]',
   const v = scalar(c, a[0]); if (v instanceof Err) throw v;
   const tb = a[1]; const ci = toInt(scalar(c, a[2])); const approx = a[3] == null || a[3] === null ? true : B(scalar(c, a[3]));
   const [rows, cols] = dims(c, tb); if (ci < 1) throw E.VALUE; if (ci > cols) throw E.REF;
-  let col; if (tb instanceof Ref) { const u = tb.sheet.used(); const r2 = Math.min(tb.r2, Math.max(u.r2, tb.r1)); col = []; for (let r = tb.r1; r <= r2; r++) col.push(c.cellValue(tb.sheet, r, tb.c1)); }
+  let col, vec = null; if (tb instanceof Ref) { vec = c.colVec(tb.sheet, tb.c1, tb.r1, tb.r2); col = vec.v; }
   else col = tb.map(r => r[0]);
-  const i = approx ? lookupApprox(col, v) : exactIndex(col, v);
+  const i = approx ? lookupApprox(col, v) : exactIndex(col, v, c, vec);
   if (i < 0) throw E.NA;
   return tb instanceof Ref ? c.cellValue(tb.sheet, tb.r1 + i, tb.c1 + ci - 1) : tb[i][ci - 1];
 });
@@ -395,9 +423,9 @@ def('LOOKUP', LOOK, 'lookup_value, lookup_vector, [result_vector]', 'Tra cứu t
   const i = lookupApprox(lv, v); if (i < 0) throw E.NA; return rv[i];
 });
 def('MATCH', LOOK, 'lookup_value, lookup_array, [match_type]', 'Vị trí tương đối của giá trị trong mảng.', (a, x, c) => {
-  const v = scalar(c, a[0]); const m = arr2(c, a[1]); const list = m.length === 1 ? m[0] : m.map(r => r[0]); const t = a[2] == null ? 1 : N(scalar(c, a[2]));
+  const v = scalar(c, a[0]); let vec = null, list; if (a[1] instanceof Ref && a[1].c1 === a[1].c2 && a[1].r2 > a[1].r1) { vec = c.colVec(a[1].sheet, a[1].c1, a[1].r1, a[1].r2); list = vec.v; } else { const m = arr2(c, a[1]); list = m.length === 1 ? m[0] : m.map(r => r[0]); } const t = a[2] == null ? 1 : N(scalar(c, a[2]));
   let i;
-  if (t === 0) i = exactIndex(list, v);
+  if (t === 0) i = exactIndex(list, v, c, vec);
   else if (t > 0) i = lookupApprox(list, v);
   else { i = -1; for (let k = 0; k < list.length; k++) { if (list[k] == null) continue; if (cmp(list[k], v) >= 0) i = k; else break; } }
   if (i < 0) throw E.NA; return i + 1;
@@ -453,7 +481,7 @@ def('INDIRECT', LOOK, 'ref_text, [a1]', 'Tham chiếu từ chuỗi văn bản.',
       if (idx1 < 0 || idx2 < 0) throw E.REF;
       sheets = c.wb.sheets.slice(Math.min(idx1, idx2), Math.max(idx1, idx2) + 1); sheet = s1;
     } else {
-      sheet = c.wb.sheet(rawSheet); if (!sheet) throw E.REF; sheets = [sheet];
+      sheet = c.wb.sheet(rawSheet); if (!sheet) throw E.REF; if (sheet._lazyLoad) c.lazyHit(sheet); sheets = [sheet];
     }
   }
   if (!a1) { const mm = /^R(\[?-?\d*\]?)C(\[?-?\d*\]?)$/i.exec(refTxt); if (!mm) throw E.REF; const rr = rc(mm[1], ctx.r), cc = rc(mm[2], ctx.c); return new Ref(sheet, rr, cc, rr, cc, sheets); }
@@ -521,15 +549,17 @@ def('GROUPBY', LOOK, 'row_fields, values, function, [field_headers], [total_dept
 def('PERCENTOF', MATH, 'data_subset, data_all', 'Tỷ lệ phần trăm của tập con trên tổng.', (a, x, c) => { const s = sum(nums(c, [a[0]])), t = sum(nums(c, [a[1]])); if (!t) throw E.DIV0; return s / t; });
 
 // ================================================================ INFORMATION
-const isF = f => (a, ctx, c) => { const v = a[0]; if (v instanceof Ref && v.rows * v.cols > 1) return c.deref(v).map(r => r.map(f)); return f(v instanceof Ref ? c.cellValue(v.sheet, v.r1, v.c1) : v); };
+// v0.2.1: đối số là lỗi hoặc mảng — ISNUMBER(SEARCH(…)) phải cho FALSE, không phải #VALUE!
+const isF = f => (a, ctx, c) => { const v = a[0]; if (v instanceof Ref && v.rows * v.cols > 1) return c.deref(v).map(r => r.map(z => f(z))); if (isArr(v)) return v.map(r => r.map(z => f(z))); return f(v instanceof Ref ? c.cellValue(v.sheet, v.r1, v.c1) : v); };
 def('ISBLANK', INFO, 'value', 'TRUE nếu ô trống.', isF(v => v == null));
 def('ISNUMBER', INFO, 'value', 'TRUE nếu là số.', isF(v => typeof v === 'number'));
 def('ISTEXT', INFO, 'value', 'TRUE nếu là văn bản.', isF(v => typeof v === 'string'));
 def('ISNONTEXT', INFO, 'value', 'TRUE nếu không phải văn bản.', isF(v => typeof v !== 'string'));
 def('ISLOGICAL', INFO, 'value', 'TRUE nếu là giá trị logic.', isF(v => typeof v === 'boolean'));
+['ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISNONTEXT', 'ISLOGICAL'].forEach(n => { FN[n].errArgs = true; });
 def('ISERROR', INFO, 'value', 'TRUE nếu là bất kỳ lỗi nào.', (args, ctx, c) => { try { let v = c.eval(args[0], ctx); if (v instanceof Ref) v = c.deref(v, true); if (isArr(v)) return v.map(r => r.map(z => z instanceof Err)); return v instanceof Err; } catch (e) { if (e instanceof Err) return true; throw e; } }, { special: true });
-def('ISERR', INFO, 'value', 'TRUE nếu là lỗi khác #N/A.', (args, ctx, c) => { try { let v = c.eval(args[0], ctx); if (v instanceof Ref) v = c.deref(v, true); return v instanceof Err && v.code !== '#N/A'; } catch (e) { if (e instanceof Err) return e.code !== '#N/A'; throw e; } }, { special: true });
-def('ISNA', INFO, 'value', 'TRUE nếu là lỗi #N/A.', (args, ctx, c) => { try { let v = c.eval(args[0], ctx); if (v instanceof Ref) v = c.deref(v, true); return v instanceof Err && v.code === '#N/A'; } catch (e) { if (e instanceof Err) return e.code === '#N/A'; throw e; } }, { special: true });
+def('ISERR', INFO, 'value', 'TRUE nếu là lỗi khác #N/A.', (args, ctx, c) => { try { let v = c.eval(args[0], ctx); if (v instanceof Ref) v = c.deref(v, true); if (isArr(v)) return v.map(r => r.map(z => z instanceof Err && z.code !== '#N/A')); return v instanceof Err && v.code !== '#N/A'; } catch (e) { if (e instanceof Err) return e.code !== '#N/A'; throw e; } }, { special: true });
+def('ISNA', INFO, 'value', 'TRUE nếu là lỗi #N/A.', (args, ctx, c) => { try { let v = c.eval(args[0], ctx); if (v instanceof Ref) v = c.deref(v, true); if (isArr(v)) return v.map(r => r.map(z => z instanceof Err && z.code === '#N/A')); return v instanceof Err && v.code === '#N/A'; } catch (e) { if (e instanceof Err) return e.code === '#N/A'; throw e; } }, { special: true });
 def('ISREF', INFO, 'value', 'TRUE nếu là tham chiếu.', (args, ctx, c) => { try { return c.eval(args[0], ctx) instanceof Ref; } catch (e) { return false; } }, { special: true });
 def('ISFORMULA', INFO, 'reference', 'TRUE nếu ô chứa công thức.', a => { const r = a[0]; if (!(r instanceof Ref)) throw E.VALUE; const cell = r.sheet.get(r.r1, r.c1); return !!(cell && cell.f); });
 def('ISEVEN', INFO, 'number', 'TRUE nếu là số chẵn.', a => Math.floor(Math.abs(N(a[0]))) % 2 === 0, SC);
@@ -626,6 +656,7 @@ for (const cat in FJS_CATS) {
     const numsOnly = NUMS_ONLY.has(name);
     defFn(name, (a, ctx, calc) => {
       let args = a.map(v => toFjs(calc, v));
+      if (name === 'YEARFRAC') args = args.map((v, i) => (isArr(v) ? v : i < 2 ? N(v) : v));   // v0.2.1: ô trống = 0, ngày dạng chữ dd/mm/yyyy
       if (numsOnly) args = args.map(v => isArr(v) ? [].concat.apply([], v).filter(z => typeof z === 'number') : v);
       for (const v of args) if (v instanceof Err) throw v;
       args = args.map(v => (v instanceof Err ? new Error(v.code) : v));

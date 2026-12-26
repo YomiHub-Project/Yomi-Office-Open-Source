@@ -9,6 +9,8 @@ import { formulaRefs, cycleAbs } from './formula.js';
 import { FN } from './formula.js';
 import { Axis } from './axis.js';
 import { gutter as olGutter, drawOutline, clickOutline } from './outline.js'; // v0.2.0 nút nhóm +/−
+import { cfPrepareViewport } from './features.js';
+import { drawCheckboxCell, toggleCheckboxAt } from './features021.js';
 
 const HEAD_H = 20;
 const SEL_COLOR = '#107c41';
@@ -123,7 +125,7 @@ export class Grid {
   }
   measure(text, fontStr) {
     const k = fontStr + '\u0001' + text; let w = this.measureCache[k];
-    if (w === undefined) { this.ctx.font = fontStr; w = this.ctx.measureText(text).width; if (Object.keys(this.measureCache).length > 4000) this.measureCache = {}; this.measureCache[k] = w; }
+    if (w === undefined) { this.ctx.font = fontStr; w = this.ctx.measureText(text).width; if ((this._mcN = (this._mcN || 0) + 1) > 6000) { this.measureCache = {}; this._mcN = 1; } this.measureCache[k] = w;   /* v0.2.1: đếm thay vì Object.keys mỗi lần đo */ }
     return w;
   }
   display(r, c) {
@@ -143,14 +145,17 @@ export class Grid {
     if (typeof v === 'number' && (!nf || nf === 'General') && s.prefFmt && cell && cell.f && /FORMATNUMBER|SETNUMBERFORMAT/i.test(cell.f)) { const pf = s.prefFmt[key(r, c)]; if (pf) nf = pf; }
     const f = format(v, nf);
     const cf = this.doc.cfStyle ? this.doc.cfStyle(s, r, c, v) : null;
+    if (cell && cell.cb) return { text: '', color: null, align: 'center', st, v, cf, cb: true };
     let align = st && st.ha && st.ha !== 'general' ? st.ha : (typeof v === 'number' ? 'right' : (typeof v === 'boolean' || v instanceof Err) ? 'center' : 'left');
     return { text: f.t, color: (cf && cf.color) || f.c || (st && st.color) || null, align, st, v, cf };
   }
+  // v0.2.1: ảnh nền lặp, cuộn theo ô
+  drawBg(ctx, s) { const k = s.bg; if (!this._bg || this._bg.k !== k) { const im = new Image(); this._bg = { k, im }; im.onload = () => this.draw(); im.src = k; } const im = this._bg.im; if (!im.complete || !im.naturalWidth) return; const z = this.z, w = im.naturalWidth * z, H = im.naturalHeight * z, hw = this.headW(), hh = this.headH(); if (w * H < 16) return; const x0 = hw - this.scroller.scrollLeft % w, y0 = hh - this.scroller.scrollTop % H; for (let y = y0; y < this.H; y += H) for (let x = x0; x < this.W; x += w) ctx.drawImage(im, x, y, w, H); }
   draw() {
     if (!this.W) return;
     const ctx = this.ctx, s = this.sheet, z = this.z;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, this.W, this.H);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, this.W, this.H); if (s.bg) this.drawBg(ctx, s);
     const hw = this.headW(), hh = this.headH(), fw = this.frozenW(), fh = this.frozenH(), fr = s.freeze;
     const sx = this.scroller.scrollLeft, sy = this.scroller.scrollTop;
     const vis = this.visibleRange();
@@ -179,6 +184,20 @@ export class Grid {
     const X = c => ox + this.colX(c), Y = r => oy + this.rowY(r);
     // extend col range left for text overflow
     const c0 = Math.max(0, C.c1 - 8);
+    // v0.2.1 (A6 perf): pre-filter CF rules overlapping this viewport before per-cell evaluation
+    if (s.cf && s.cf.length) cfPrepareViewport(s, R.r1, c0, R.r2, C.c2);
+    // v0.2.1 (A6 P2 #16): Focus Cell crosshair highlight
+    if (s.focusCell && s.sel) {
+      ctx.fillStyle = 'rgba(16,124,65,0.08)';
+      if (s.sel.r >= R.r1 && s.sel.r <= R.r2) {
+        const fy = Y(s.sel.r), fh2 = this.rowH(s.sel.r);
+        if (fh2) ctx.fillRect(clip[0], fy, clip[2] - clip[0], fh2);
+      }
+      if (s.sel.c >= C.c1 && s.sel.c <= C.c2) {
+        const fx = X(s.sel.c), fw2 = this.colW(s.sel.c);
+        if (fw2) ctx.fillRect(fx, clip[1], fw2, clip[3] - clip[1]);
+      }
+    }
     // 1) gridlines
     if (s.showGrid) {
       ctx.fillStyle = '#e1e1e1';
@@ -205,6 +224,7 @@ export class Grid {
           if (fill && fill !== 'transparent') { ctx.fillStyle = fill; ctx.fillRect(x, yy, w, hgt); }
           else if (m) { ctx.fillStyle = '#fff'; ctx.fillRect(x + 0.5, yy + 0.5, w - 1, hgt - 1); }
           if (d.cf && d.cf.bar) this.drawDataBar(d.cf.bar, x, yy, w, hgt);
+          if (d.cb) drawCheckboxCell(ctx, x, yy, w, hgt, d.v === true, z);
           if (d.st && d.st.bd) borders.push([d.st.bd, x, yy, w, hgt]);
         }
         if (d.text !== '') texts.push({ r: rr, c: cc, x, y: yy, w, h: hgt, d, merged: !!m });
@@ -508,7 +528,7 @@ export class Grid {
         else if (hit.zone === 'rowhead') this.selectRows(hit.r, hit.r);
         else if (hit.zone === 'corner') this.selectAll();
         else if (this.objectAt && this.doc.objectHitTest && this.doc.objectHitTest(t)) return;
-        else { if (this.doc.filterButtonHit && this.doc.filterButtonHit(hit, p)) return; this.select(hit.r, hit.c); const cv = this.sheet.get(hit.r, hit.c); if (cv && cv.v && cv.v._entity && p.x - this.cellRect(hit.r, hit.c).x <= 24 * this.z) { import('./entitycard.js').then(m => m.showEntityCard(this.doc, hit.r, hit.c)); return; } if (dbl) this.beginEdit('edit'); } // v0.2.0 chạm biểu tượng thực thể
+        else { if (this.doc.filterButtonHit && this.doc.filterButtonHit(hit, p)) return; this.select(hit.r, hit.c); const cv = this.sheet.get(hit.r, hit.c); if (cv && cv.cb) { toggleCheckboxAt(this.doc, hit.r, hit.c); return; } if (cv && cv.v && cv.v._entity && p.x - this.cellRect(hit.r, hit.c).x <= 24 * this.z) { import('./entitycard.js').then(m => m.showEntityCard(this.doc, hit.r, hit.c)); return; } if (dbl) this.beginEdit('edit'); } // v0.2.0 chạm biểu tượng thực thể / v0.2.1 checkbox
         this.focusSink();
       }
       tStart = null;
@@ -577,7 +597,11 @@ export class Grid {
     if (hit.zone === 'corner') { this.selectAll(); return; }
     // filter dropdown button
     if (this.doc.filterButtonHit && this.doc.filterButtonHit(hit, p)) return;
-    if (hit.zone === 'cell' && !e.shiftKey && !e.ctrlKey) { const cv = s.get(hit.r, hit.c); if (cv && cv.v && cv.v._entity) { const rc = this.cellRect(hit.r, hit.c); if (p.x - rc.x <= 20 * this.z) { this.select(hit.r, hit.c); import('./entitycard.js').then(m => m.showEntityCard(this.doc, hit.r, hit.c)); return; } } } // v0.2.0 thẻ thực thể
+    if (hit.zone === 'cell' && !e.shiftKey && !e.ctrlKey) {
+      const cv = s.get(hit.r, hit.c);
+      if (cv && cv.cb) { this.select(hit.r, hit.c); toggleCheckboxAt(this.doc, hit.r, hit.c); return; }
+      if (cv && cv.v && cv.v._entity) { const rc = this.cellRect(hit.r, hit.c); if (p.x - rc.x <= 20 * this.z) { this.select(hit.r, hit.c); import('./entitycard.js').then(m => m.showEntityCard(this.doc, hit.r, hit.c)); return; } }
+    } // v0.2.0 thẻ thực thể / v0.2.1 checkbox
     // hyperlink ctrl+click
     const cell = s.get(hit.r, hit.c);
     if (cell && cell.link && (e.ctrlKey || e.metaKey)) { this.doc.followLink(cell.link); return; }
@@ -899,6 +923,10 @@ export class Grid {
     if (ch === 'ctrl+a') { e.preventDefault(); return this.selectAll(); }
     if (ch === 'ctrl+ ' || (ctrl && e.keyCode === 32)) { e.preventDefault(); return this.selectCols(sel.c, sel.c); }
     if (ch === 'shift+ ' || (e.shiftKey && !ctrl && e.keyCode === 32 && !this.editing)) { e.preventDefault(); return this.selectRows(sel.r, sel.r); }
+    if ((k === ' ' || e.keyCode === 32) && !ctrl && !e.shiftKey && !e.altKey) {
+      const cbCell = s.get(sel.r, sel.c);
+      if (cbCell && cbCell.cb) { e.preventDefault(); toggleCheckboxAt(this.doc, sel.r, sel.c); return; }
+    }
     if (this.doc.shortcut(ch, e)) { e.preventDefault(); return; }
     // printable char starts editing (handled by input event to support IME)
   }

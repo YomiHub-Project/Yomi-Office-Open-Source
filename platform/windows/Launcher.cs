@@ -21,8 +21,8 @@ using Microsoft.Web.WebView2.Core;
 
 [assembly: AssemblyTitle("Yomi-Office Open Source")]
 [assembly: AssemblyProduct("Yomi-Office Open Source")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyFileVersion("0.2.1.0")]
 [assembly: AssemblyCompany("Yomi-Office Open Source Project")]
 [assembly: AssemblyCopyright("Open source")]
 
@@ -49,6 +49,11 @@ namespace OfficeOpenSource
             this.AllowDrop = true;
             // v0.1.7: borderless like the native editor - the Web title bar draws the caption buttons (same as TitleBar.cs)
             this.FormBorderStyle = FormBorderStyle.None; this.Padding = new Padding(1); this.BackColor = Color.FromArgb(0xF3, 0xF3, 0xF3); this.DoubleBuffered = true;
+            if (hash != null && hash.Contains("extshow"))   // v0.2.1: cửa sổ chiếu toàn màn hình trên màn hình phụ
+            {
+                Screen mine = App.OpenWindows.Count > 0 ? Screen.FromControl(App.OpenWindows[0]) : Screen.PrimaryScreen;
+                foreach (Screen sc in Screen.AllScreens) if (!sc.Equals(mine)) { this.StartPosition = FormStartPosition.Manual; this.MinimumSize = Size.Empty; this.Bounds = sc.Bounds; this.Padding = Padding.Empty; this.BackColor = Color.Black; this.TopMost = true; this.ShowInTaskbar = false; break; }
+            }
             this.Resize += (s, e) => { try { if (webView != null && webView.CoreWebView2 != null) webView.CoreWebView2.PostWebMessageAsString(this.WindowState == FormWindowState.Maximized ? "state:max" : "state:normal"); } catch { } Invalidate(); };
 
             try
@@ -272,7 +277,7 @@ namespace OfficeOpenSource
 
     static class App
     {
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
         public static string Dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         public static string WebRoot;
         public static string DataDir;
@@ -599,7 +604,7 @@ namespace OfficeOpenSource
                     case "save": return Save(Str(q, "name"), Str(q, "path"), Str(q, "b64"), Bool(q, "saveAs"));
                     case "read": { string p = Str(q, "path"); if (!File.Exists(p)) return "{\"ok\":false}"; Dictionary<string, object> f = App.FileObj(p); f["ok"] = true; return App.Json.Serialize(f); }
                     case "openurl": { string u = Str(q, "url"); if (u.StartsWith("http://") || u.StartsWith("https://") || u.StartsWith("mailto:")) Process.Start(u); return "{\"ok\":true}"; }
-                    case "newwindow": App.OpenNativeWindow(App.Port, Str(q, "hash")); return "{\"ok\":true}";
+                    case "newwindow": if (Str(q, "hash").Contains("extshow") && Screen.AllScreens.Length < 2) return "{\"ok\":false}"; App.OpenNativeWindow(App.Port, Str(q, "hash")); return "{\"ok\":true}";
                     case "stash": { string tok = Guid.NewGuid().ToString("N"); Dictionary<string, object> f = new Dictionary<string, object> { { "name", Str(q, "name") }, { "path", Str(q, "path") }, { "b64", Str(q, "b64") } };
                         if (f["b64"] as string == "" && File.Exists(Str(q, "path"))) f = App.FileObj(Str(q, "path"));
                         lock (App.Stash) App.Stash[tok] = f; App.OpenNativeWindow(App.Port, "open=" + tok); return "{\"ok\":true,\"token\":\"" + tok + "\"}"; }

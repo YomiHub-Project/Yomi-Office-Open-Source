@@ -104,22 +104,23 @@ export class Workbook {
 // ---- serialization (native snapshot for autosave)
 export function wbToJSON(wb) {
   return {
-    v: 6, active: wb.active, names: wb.names, calcMode: wb.calcMode, props: wb.props, vba: wb.vba || null, codeName: wb.codeName || null,
+    v: 6, active: wb.active, names: wb.names, calcMode: wb.calcMode, ops: (wb._ops || []).slice(), props: wb.props, vba: wb.vba || null, codeName: wb.codeName || null,
     sheets: wb.sheets.map(s => {
       const cells = [];
       s.cells.forEach((x, k) => cells.push([k, x.v instanceof Err ? { e: x.v.code } : x.v, x.f || 0, x.s || 0, x.note || 0, x.link || 0]));
-      return { name: s.name, codeName: s.codeName || null, cells, colW: s.colW, rowH: s.rowH, hiddenR: s.hiddenR, hiddenC: s.hiddenC, colS: s.colS, rowS: s.rowS, merges: s.merges, freeze: s.freeze, cf: s.cf, dv: s.dv, filter: s.filter, tables: s.tables, objects: s.objects, ink: s.ink, tabColor: s.tabColor, hidden: s.hidden, protected: s.protected, showGrid: s.showGrid, showHead: s.showHead, zoom: s.zoom, pageSetup: s.pageSetup, outlineR: s.outlineR, outlineC: s.outlineC, olColR: s.olColR, olColC: s.olColC, olBelow: s.olBelow, olRight: s.olRight };
+      return { name: s.name, codeName: s.codeName || null, opath: s.opath || undefined, _lazyLoad: s._lazyLoad, _lazyPath: s._lazyPath, cells, colW: s.colW, rowH: s.rowH, hiddenR: s.hiddenR, hiddenC: s.hiddenC, colS: s.colS, rowS: s.rowS, merges: s.merges, freeze: s.freeze, cf: s.cf, dv: s.dv, filter: s.filter, tables: s.tables, objects: s.objects, ink: s.ink, tabColor: s.tabColor, hidden: s.hidden, protected: s.protected, showGrid: s.showGrid, showHead: s.showHead, zoom: s.zoom, pageSetup: s.pageSetup, outlineR: s.outlineR, outlineC: s.outlineC, olColR: s.olColR, olColC: s.olColC, olBelow: s.olBelow, olRight: s.olRight, ctl: s.ctl, rawA: s.rawA, bg: s.bg };
     })
   };
 }
 export function wbFromJSON(j) {
   const wb = new Workbook();
   wb.names = j.names || {}; wb.calcMode = j.calcMode || 'auto'; wb.props = j.props || {}; if (j.vba) wb.vba = j.vba; if (j.codeName) wb.codeName = j.codeName;
+  wb._ops = j.ops || [];
   (j.sheets || []).forEach(o => {
     const s = wb.addSheet(o.name);
     (o.cells || []).forEach(a => { const x = {}; if (a[1] != null) x.v = a[1] && a[1].e ? errOf(a[1].e) : a[1]; if (a[2]) x.f = a[2]; if (a[3]) x.s = internStyle(a[3]); if (a[4]) x.note = a[4]; if (a[5]) x.link = a[5]; s.cells.set(a[0], x); });
-    if (o.codeName) s.codeName = o.codeName;
-    ['colW', 'rowH', 'hiddenR', 'hiddenC', 'merges', 'freeze', 'cf', 'dv', 'filter', 'tables', 'objects', 'ink', 'tabColor', 'hidden', 'protected', 'showGrid', 'showHead', 'zoom', 'pageSetup', 'outlineR', 'outlineC', 'olColR', 'olColC', 'olBelow', 'olRight'].forEach(k => { if (o[k] !== undefined && o[k] !== null) s[k] = o[k]; });
+    if (o.codeName) s.codeName = o.codeName; if (o.opath) s.opath = o.opath; if (typeof o._lazyLoad === 'function') { s._lazyLoad = o._lazyLoad; s._lazyPath = o._lazyPath; }
+    ['colW', 'rowH', 'hiddenR', 'hiddenC', 'merges', 'freeze', 'cf', 'dv', 'filter', 'tables', 'objects', 'ink', 'tabColor', 'hidden', 'protected', 'showGrid', 'showHead', 'zoom', 'pageSetup', 'outlineR', 'outlineC', 'olColR', 'olColC', 'olBelow', 'olRight', 'ctl', 'rawA', 'bg'].forEach(k => { if (o[k] !== undefined && o[k] !== null) s[k] = o[k]; });
     for (const k in (o.colS || {})) s.colS[k] = internStyle(o.colS[k]);
     for (const k in (o.rowS || {})) s.rowS[k] = internStyle(o.rowS[k]);
   });

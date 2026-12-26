@@ -344,8 +344,8 @@ function rangeMember(m, R, name, a) {
     case 'cut': { const dest = (a.named || {}).destination || a[0]; if (dest instanceof VRange) { copyRange(m, R, dest, true); for (let r = rg.r1; r <= rg.r2; r++) for (let c = rg.c1; c <= rg.c2; c++) s.cells.delete(key(r, c)); s.rev++; return; } m.clip = R; return; }
     case 'pastespecial': { if (!m.clip) return; const t = a[0] == null ? -4104 : toNum(a[0]); copyRange(m, m.clip, R, t !== -4163, t === -4163 || t === -4104, t === -4122); return; }
     case 'delete': case 'insert': { m.touch(s); m.structural = true; const entireRow = rg.c1 === 0 && rg.c2 >= MAX_COLS - 1, entireCol = rg.r1 === 0 && rg.r2 >= MAX_ROWS - 1; const ins = name === 'insert';
-      if (entireRow || (!entireCol && (a[0] == null ? true : toNum(a[0]) === -4162 || toNum(a[0]) === -4121))) { m.doc.structOp ? m.doc.structOp(s, ins ? 'insertRows' : 'deleteRows', rg.r1, R.rows) : shiftCells(s, 'r', rg.r1, ins ? R.rows : -R.rows); }
-      else { m.doc.structOp ? m.doc.structOp(s, ins ? 'insertCols' : 'deleteCols', rg.c1, R.cols) : shiftCells(s, 'c', rg.c1, ins ? R.cols : -R.cols); }
+      const named = a.named || {}, sh = a[0] != null ? a[0] : named.shift; const down = entireRow || (!entireCol && (sh == null || toNum(sh) === -4162 || toNum(sh) === -4121));
+      m.doc.structOp(s, rg, ins, down ? 'r' : 'c');
       return; }
     case 'find': { const what = toStr(m.v(a[0])).toLowerCase(); const named = a.named || {}; const whole = named.lookat != null ? toNum(named.lookat) === 1 : false; const u = s.used(); const lim = { r1: rg.r1, c1: rg.c1, r2: Math.min(rg.r2, u.r2), c2: Math.min(rg.c2, u.c2) };
       for (let r = lim.r1; r <= lim.r2; r++) for (let c = lim.c1; c <= lim.c2; c++) { const v = s.value(r, c); if (v == null) continue; const t = String(v instanceof Err ? v.code : v).toLowerCase(); if (whole ? t === what : t.indexOf(what) >= 0) return new VRange(m, s, { r1: r, c1: c, r2: r, c2: c }); } return null; }
@@ -370,7 +370,6 @@ function rangeMember(m, R, name, a) {
   }
   throw new VbaError('Range không có thành viên "' + name + '"', 0, 438);
 }
-function shiftCells(s, axis, at, n) { const moved = new Map(); s.cells.forEach((x, k) => { const r = Math.floor(k / 20000), c = k % 20000; if (axis === 'r') { if (r >= at) { if (n < 0 && r < at - n) return; moved.set(key(r + n, c), x); } else moved.set(k, x); } else { if (c >= at) { if (n < 0 && c < at - n) return; moved.set(key(r, c + n), x); } else moved.set(k, x); } }); s.cells = moved; s.rev++; }
 function copyRange(m, src, dst, withFormat, values, formatsOnly) {
   const S = src.s, D = dst.s; m.touch(D); const { shiftFormula } = m.fmod;
   const tr = dst.rows > 1 && dst.rows % src.rows === 0 ? dst.rows : src.rows, tc = dst.cols > 1 && dst.cols % src.cols === 0 ? dst.cols : src.cols;

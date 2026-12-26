@@ -7,7 +7,9 @@ import * as AI from '../ai/offline.js';
 export async function runSelfTest(shell) {
   let pass = 0, fail = 0; const out = [];
   const log = (ok, name, info) => { ok ? pass++ : fail++; const line = 'OOSTEST ' + (ok ? 'PASS' : 'FAIL') + ' | ' + name + (info != null ? ' | ' + info : ''); out.push(line); console.log(line); };
-  const t = async (name, fn) => { try { const r = await fn(); log(r !== false, name, typeof r === 'string' || typeof r === 'number' ? r : null); } catch (e) { log(false, name, (e && e.message) || String(e)); } };
+  // v0.2.1: #selftest=core|word|ppt|shared|excel chạy từng phần độc lập (song song nhiều trang); #selftest chạy tất cả
+  const part = (/selftest=([a-z]+)/.exec(location.hash) || [])[1] || ''; const on = p => !part || part === p; let inCore = true;
+  const t = async (name, fn) => { if (inCore && !on('core')) return; try { const r = await fn(); log(r !== false, name, typeof r === 'string' || typeof r === 'number' ? r : null); } catch (e) { log(false, name, (e && e.message) || String(e)); } };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const docOf = async kind => { const prev = shell.cur; shell.newDoc(kind); for (let i = 0; i < 60 && !(shell.cur && shell.cur !== prev && shell.cur.kind === kind); i++) await wait(100); await wait(300); return shell.cur; };
   console.log('OOSTEST START | ' + navigator.userAgent);
@@ -382,7 +384,7 @@ export async function runSelfTest(shell) {
   });
 
   // ================================================================ v0.2.0
-  await t('v020 Tên & phiên bản 0.2.0', async () => { const U = await import('./util.js'); if (U.VERSION !== '0.2.0' || U.APP_NAME !== 'Yomi-Office Open Source') throw new Error(U.APP_NAME + ' ' + U.VERSION); return U.APP_NAME + ' ' + U.VERSION; });
+  await t('v021 Tên & phiên bản 0.2.1', async () => { const U = await import('./util.js'); if (U.VERSION !== '0.2.1' || U.APP_NAME !== 'Yomi-Office Open Source') throw new Error(U.APP_NAME + ' ' + U.VERSION); return U.APP_NAME + ' ' + U.VERSION; });
   await t('v020 Excel: IF / phép tính với mảng khác kích thước (#N/A như Excel)', async () => {
     const M = await import('../excel/model.js'); const F = await import('../excel/formula.js'); const K = (r, c) => r * 20000 + c; const wb = new M.Workbook(); const s = wb.addSheet('S');
     const cases = [['TEXTJOIN(",",FALSE,IFERROR(IF({1,0,1},{10,20},5),"NA"))', '10,5,NA'], ['COLUMNS(IF({1,0},{1,2,3},0))', '3'], ['ROWS(IF({1;0},{1,2},{3;4;5}))', '3'], ['TEXTJOIN(",",FALSE,IFERROR({1,2}+{1,2,3},"NA"))', '2,4,NA'], ['SUM(IF({1,2,3,4}>2,{1,2,3,4}))', '7']];
@@ -436,8 +438,29 @@ export async function runSelfTest(shell) {
     const js = await (await fetch('ai_webask.js')).text(); if (js.indexOf('__yomiAsk') < 0) throw new Error('ai_webask.js'); new Function(js);
     return keys.join(',') + ' · host.aiWebAsk=' + (typeof Host.aiWebAsk);
   });
+  inCore = false;
   // Word v0.2.0 (Antigravity A7)
-  try { const WT = await import('../word/selftest_word020.js'); await WT.run(t, shell); } catch (e) { log(false, 'v020 Word: nạp selftest_word020.js', e.message); }
+  if (on('word')) try { const WT = await import('../word/selftest_word020.js'); await WT.run(t, shell); } catch (e) { log(false, 'v020 Word: nạp selftest_word020.js', e.message); }
+  // v0.2.1: Word (A2) + PowerPoint (A5)
+  if (on('word')) try { const W1 = await import('../word/selftest_word021.js'); await W1.run(t, shell); } catch (e) { log(false, 'v021 Word: nạp selftest_word021.js', e.message); }
+  if (on('ppt')) try { const P1 = await import('../ppt/selftest_ppt021.js'); await P1.run(t, shell); } catch (e) { log(false, 'v021 PowerPoint: nạp selftest_ppt021.js', e.message); }
+  if (on('shared')) try { const S1 = await import('./selftest_shared021.js'); await S1.run(t, shell); } catch (e) { log(false, 'v021 Dùng chung: nạp selftest_shared021.js', e.message); }
+  if (on('shared')) try { const S1R = await import('./selftest_rt021.js'); await S1R.run(t, shell); } catch (e) { log(false, 'v021 Dùng chung: nạp selftest_rt021.js', e.message); }
+  if (on('excel')) {
+  try { const X1 = await import('../excel/selftest_excel021.js'); await X1.run(t, shell); } catch (e) { log(false, 'v021 Excel: nạp selftest_excel021.js', e.message); }
+  // v0.2.1: động cơ tính Excel
+  await t('v021 Excel: SUMIFS điều kiện là ô trống / số dạng văn bản, =ô trống trả 0', async () => {
+    const M = await import('../excel/model.js'); const F = await import('../excel/formula.js'); const wb = new M.Workbook(); const s = wb.addSheet('S'); const put = (r, c, v, f) => s.cells.set(r * 20000 + c, f ? { v: null, f } : { v });
+    [[0, 5], ['12', 7], [12, 9]].forEach((q, i) => { put(i, 0, q[0]); put(i, 1, q[1]); });
+    put(0, 3, null, 'SUMIFS(B1:B3,A1:A3,Z1)'); put(1, 3, null, 'SUMIFS(B1:B3,A1:A3,12)'); put(2, 3, null, 'Z1');
+    new F.Calc(wb).recalc(true); const g = [0, 1, 2].map(r => s.value(r, 3)); if (JSON.stringify(g) !== '[5,16,0]') throw new Error(JSON.stringify(g)); return g.join(' / ');
+  });
+  await t('v021 Excel: tính lại từng phần = tính lại toàn bộ', async () => {
+    const xx = await docOf('excel'); for (let r = 0; r < 60; r++) { xx.setInput(r, 0, String(r + 1)); xx.setInput(r, 1, '=A' + (r + 1) + '*2+SUM($A$1:$A$60)'); } xx.setInput(0, 3, '=VLOOKUP(30,A1:B60,2,0)');
+    xx.setInput(29, 0, '30'); xx.setInput(4, 0, '500'); const s = xx.wb.cur; const read = () => { const o = []; for (let r = 0; r < 60; r++) o.push(s.value(r, 1)); o.push(s.value(0, 3)); return JSON.stringify(o); };
+    const a = read(); xx.recalc(true); const b = read(); if (a !== b) throw new Error('khác nhau'); if (s.value(0, 1) !== 2 + 1830 + 495) throw new Error('B1=' + s.value(0, 1)); return 'B1=' + s.value(0, 1);
+  });
+  }
 
   const summary = 'OOSTEST DONE | ' + pass + ' passed, ' + fail + ' failed';
   console.log(summary);

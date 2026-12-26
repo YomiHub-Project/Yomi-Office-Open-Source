@@ -12,6 +12,7 @@ import { syncNativeSettings } from './core/store.js';
 import { initDexEngine } from './core/dex.js';
 
 async function boot() {
+  if (location.hash === '#extshow') { const X = await import('./ppt/extshow.js'); X.receiver(); return; }
   try { await syncNativeSettings(); } catch (e) {}
   applyTheme(); applyMouseSettings(); applySafeInsetsSettings(); initFonts(); initDexEngine();
   document.body.classList.add('host-' + Host.kind);
@@ -36,7 +37,7 @@ async function boot() {
       setTimeout(() => import('./core/dex.js').then(D => { D.applyDexMode(true, true); D.openVirtualTrackpad(); }), 500);
     } else if (dx[1] === 'presenter') {
       shell.newDoc('ppt');
-      setTimeout(() => import('./core/dex.js').then(D => { D.applyDexMode(true, true); D.startDualScreenPresenter(shell.cur); }), 600);
+      setTimeout(() => import('./core/dex.js').then(D => { D.applyDexMode(true, true); const d = shell.cur; import('./ppt/templates.js').then(T => { while (d.slides.length < 3) d.slides.push(T.blankSlide('content', d.theme)); d.slides.forEach((s, i) => { s.objects.filter(o => o.ph).forEach((o, k) => { o.html = k ? 'Nội dung trang ' + (i + 1) : 'Trình chiếu thử ' + (i + 1); }); s.notes = 'Ghi chú diễn giả của trang ' + (i + 1); }); D.startDualScreenPresenter(d); }); }), 600);
     } else if (dx[1] === 'tiled') {
       shell.newDoc('word');
       setTimeout(() => import('./core/dex.js').then(D => { D.applyDexMode(true, true); D.tileWindow('left'); }), 500);
@@ -74,7 +75,7 @@ async function boot() {
   }
   else if (o) { shell.showStart(); Host.takeStash(o[1]).then(files => files.forEach(f => { f.here = true; shell.openFile(f); })); }
   else shell.showStart();
-  if (hash === 'selftest') setTimeout(() => runSelfTest(shell), 600);
+  if (/^selftest(=|$)/.test(hash)) setTimeout(() => runSelfTest(shell), 600);
   else { import('./core/update.js').then(U => U.startupCheck()); import('./core/devscan.js').then(D => D.startupScan()); }
   Host.pending().then(files => files.forEach((f, i) => { if (i === 0 && !shell.docs.length) f.here = true; shell.openFile(f); }));
   const sp = document.getElementById('splash'); if (sp) setTimeout(() => sp.parentNode && sp.parentNode.removeChild(sp), 50);

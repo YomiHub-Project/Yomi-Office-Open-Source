@@ -85,6 +85,8 @@ async function buildCss() {
   for (const [k, c] of [['word', '#185abd'], ['excel', '#107c41'], ['ppt', '#c43e1c'], ['pdf', '#d83b01'], ['mathtype', '#68217a']]) css += '\n' + tpl.replace(/\{K\}/g, k).replace(/\{C\}/g, c);
   const res = await postcss([
     require('postcss-custom-properties')({ preserve: true }),
+    // v0.2.1: WebView cũ (Android 6-9 chưa cập nhật, Chrome < 69) không hiểu env() nên bỏ cả khai báo (mất vị trí nút ☰, lề trang) → ghi thêm giá trị tĩnh phía trước
+    ...(MODERN ? [] : [{ postcssPlugin: 'env-fallback', OnceExit(root) { root.walkDecls(d => { if (d.prop.startsWith('--') || !/env\(/.test(d.value)) return; const v = d.value.replace(/env\(\s*[\w-]+\s*(?:,\s*([^()]*))?\)/g, (m, f) => (f || '0px').trim()); if (!/env\(|var\(/.test(v)) d.cloneBefore({ value: v }); }); } }]),
     require('autoprefixer')({ overrideBrowserslist: ['chrome >= 44', 'android >= 4.4'] })
   ]).process(css, { from: undefined });
   const min = (await esbuild.transform(res.css, { loader: 'css', minify: !DEV, target: 'chrome44' })).code;

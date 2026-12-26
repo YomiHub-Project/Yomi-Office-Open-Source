@@ -28,3 +28,9 @@
 - Chuyển `v005\deps` → `v018\deps`, `v016\lo` → `v018\lo`; sửa build.gradle, build_v018_android/windows.ps1, build.js, Launcher.cs; build web + gradle mergeJniLibs chạy lại OK.
 - Xóa phiên bản cũ (sau khi chủ dự án xác nhận): v005–v017, app Flutter, desktop_client, scripts, tools, logo, Screenshot, logs, .dmp, bat/release notes cũ, output v0.0.1–v0.1.7 … (~76 GB). Không đụng `D:\yh` (dùng chung nhiều dự án).
 - 09:39 Chủ dự án giao Claude tự quyết: gỡ `test/tests/ADE_4.5_Installer.exe` (bộ cài Adobe, bên thứ ba) khỏi repo, commit ebd9c2a; KHÔNG viết lại lịch sử Git (serial cũ trong commit trước, rủi ro thấp); bộ tài liệu thử sạch ghi vào BACKLOG_v0.1.9.
+
+## 26/12/2026 — v0.2.1 (Claude × Google Antigravity)
+- Chủ dự án chốt: giữ cách chia bộ cài của v0.2.0; bỏ GitHub Copilot; `Test Office` là tài liệu thật, không đăng; xóa bản cũ chỉ khi GitHub đã đủ và danh sách được duyệt.
+- Lỗi nặng nhất tìm thấy: v0.2.0 làm mất nội dung khi lưu từ giao diện Web. Cách sửa: cả ba ứng dụng lưu vào gói gốc, chỉ ghi lại phần đã đổi.
+- Bản dựng 13:41 phải bỏ vì sau đó còn tìm ra lỗi lưu LET/LAMBDA và macro chèn hàng không dời công thức. Bài học: chạy bộ thử công thức và so với Office **trước** khi dựng bản chính thức.
+- Lượt thử Note 9 đầu tiên ghi "34 đạt, 0 lỗi" nhưng cả 25 ảnh bị màn "Bảo vệ tránh chạm vô tình" che. Bài học ở tệp 05.

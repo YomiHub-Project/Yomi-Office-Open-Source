@@ -1,0 +1,2 @@
+﻿Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe' OR Name='studio64.exe'" | ForEach-Object { "{0} {1} {2}" -f $_.ProcessId, $_.Name, ($_.CommandLine -replace '\s+', ' ').Substring(0, [math]::Min(260, ($_.CommandLine -replace '\s+', ' ').Length)) }
+"parent of 34428:"; Get-CimInstance Win32_Process -Filter "ProcessId=34428" | ForEach-Object { $_.ParentProcessId; (Get-CimInstance Win32_Process -Filter ("ProcessId=" + $_.ParentProcessId)).CommandLine }

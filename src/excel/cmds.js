@@ -9,6 +9,7 @@ import { FN, shiftFormula, adjustFormulaForInsert, parse, cmp, tokenize, formula
 import { format, parseInput, NUMBER_FORMATS, isDateFormat } from './numfmt.js';
 import { PT2PX } from './grid.js';
 export * from './features.js';
+export * from './features021.js';
 import { cfStyleImpl, formatCellsDialog, formatAsTable, dvCheck } from './features.js';
 
 // ---------------------------------------------------------------- sheet state snapshots (for undo of structural ops)
@@ -174,7 +175,11 @@ export function clear(doc, what) {
 }
 
 // ---------------------------------------------------------------- insert / delete rows, columns, cells
-function shiftAll(doc, s, axis, at, n) {
+export function shiftAll(doc, s, axis, at, n) {
+  // v0.2.1: ảnh, hình, biểu đồ đi theo ô như Excel (trước đây đứng yên khi chèn hoặc xoá hàng, cột)
+  { const R = axis === 'r', size = i => R ? s.rowHeight(i) : s.colWidth(i), p = R ? 'y' : 'x', L = R ? 'h' : 'w'; let a = 0; for (let i = 0; i < at; i++) a += size(i); let d = 0; if (n < 0) for (let i = at; i < at - n; i++) d += size(i); else d = n * (R ? DEF_ROW_H : DEF_COL_W);
+    s.objects.forEach(o => { if (typeof o[p] !== 'number') return; const e = o[p] + (o[L] || 0); if (n > 0) { if (o[p] >= a - 0.5) o[p] += d; } else if (o[p] >= a + d) o[p] -= d; else if (o[p] >= a) o[p] = a; }); }
+  (doc.wb._ops = doc.wb._ops || []).push({ k: 'ins', sheet: s.name, axis, at, n });
   // move cells
   const cells = new Map();
   s.cells.forEach((x, k) => {
@@ -215,20 +220,33 @@ export function insertSelRows(doc, above) { const rg = doc.grid.selRange(); inse
 export function insertSelCols(doc) { const rg = doc.grid.selRange(); insertCols(doc, rg.c1, rg.c2 - rg.c1 + 1); }
 export function deleteSelRows(doc) { const rg = clipRange(doc.wb.cur, doc.grid.selRange()); deleteRows(doc, rg.r1, rg.r2 - rg.r1 + 1); }
 export function deleteSelCols(doc) { const rg = clipRange(doc.wb.cur, doc.grid.selRange()); deleteCols(doc, rg.c1, rg.c2 - rg.c1 + 1); }
-// shift cells within a band (insert/delete cells)
-function shiftCells(doc, rg, dir, insert) {
-  const s = doc.wb.cur; const u = s.used();
+// Chèn / xóa ô: chỉ dịch các ô trong dải hàng hoặc cột đã chọn; công thức, vùng tên, ô gộp, định dạng có điều kiện đi theo (v0.2.1)
+export function shiftCells(doc, rg, dir, insert, sheet) {
+  const s = sheet || doc.wb.cur, R = dir === 'down', at = R ? rg.r1 : rg.c1, len = R ? rg.r2 - rg.r1 + 1 : rg.c2 - rg.c1 + 1, n = insert ? len : -len;
+  const band = R ? { lo: rg.c1, hi: rg.c2 } : { lo: rg.r1, hi: rg.r2 };
+  (doc.wb._ops = doc.wb._ops || []).push({ k: 'ins', sheet: s.name, axis: R ? 'r' : 'c', at, n, band });
   const moved = new Map();
-  const w = rg.c2 - rg.c1 + 1, ht = rg.r2 - rg.r1 + 1;
   s.cells.forEach((x, k) => {
-    let r = Math.floor(k / 20000), c = k % 20000;
-    if (dir === 'down' && c >= rg.c1 && c <= rg.c2 && r >= rg.r1) { if (!insert && r <= rg.r2) return; r += insert ? ht : -ht; }
-    else if (dir === 'right' && r >= rg.r1 && r <= rg.r2 && c >= rg.c1) { if (!insert && c <= rg.c2) return; c += insert ? w : -w; }
+    let r = Math.floor(k / 20000), c = k % 20000; const a = R ? r : c, b = R ? c : r;
+    if (b >= band.lo && b <= band.hi && a >= at) { if (!insert && a < at + len) return; if (R) r += n; else c += n; if (r >= MAX_ROWS || c >= MAX_COLS) return; }
     moved.set(key(r, c), x);
   });
   s.cells = moved;
-  const f = [];
-  doc.wb.sheets.forEach(sh => sh.cells.forEach(x => { if (x.f) f.push(x); }));
+  const a1 = R ? 'r1' : 'c1', a2 = R ? 'r2' : 'c2', b1 = R ? 'c1' : 'r1', b2 = R ? 'c2' : 'r2';
+  const adj = g => {
+    if (g[b1] < band.lo || g[b2] > band.hi || g[a2] < at) return g;
+    g = Object.assign({}, g);
+    if (insert) { if (g[a1] >= at) g[a1] += n; g[a2] += n; return g; }
+    const e = at + len - 1, p = g[a1] < at ? g[a1] : g[a1] > e ? g[a1] + n : at, q = g[a2] > e ? g[a2] + n : at - 1;
+    if (q < p) return null; g[a1] = p; g[a2] = q; return g;
+  };
+  s.merges = s.merges.map(adj).filter(m => m && (m.r1 !== m.r2 || m.c1 !== m.c2));
+  ['cf', 'dv'].forEach(p => { s[p] = s[p].map(c => { const g = adj(c.range); return g ? (g === c.range ? c : Object.assign({}, c, { range: g })) : null; }).filter(Boolean); });
+  s.tables = s.tables.map(adj).filter(Boolean);
+  const fx = (f, home) => adjustFormulaForInsert(f, home, s.name, R ? 'r' : 'c', at, n, band);
+  doc.wb.sheets.forEach(sh => sh.cells.forEach(x => { if (x.f) x.f = fx(x.f, sh.name); }));
+  for (const nm in doc.wb.names) { const d = doc.wb.names[nm]; if (d && d.f) { d.f = fx(d.f.replace(/^=/, ''), s.name); d._ast = null; } }
+  s.objects.forEach(o => { if (o.type === 'chart' && o.src) { const g = parseRangeAddr(o.src), a = g && adj(g); if (a && a !== g) o.src = rangeAddr(a); } });
 }
 export function insertDialog(doc) {
   const rg = doc.grid.selRange();
@@ -236,7 +254,7 @@ export function insertDialog(doc) {
   formDlg('Chèn', [{ key: 'm', type: 'radio', value: 'down', options: [['right', 'Dịch ô sang phải'], ['down', 'Dịch ô xuống dưới'], ['row', 'Toàn bộ hàng'], ['col', 'Toàn bộ cột']] }], { width: 320 }).then(v => {
     if (!v) return;
     if (v.m === 'row') return insertSelRows(doc); if (v.m === 'col') return insertSelCols(doc);
-    doc.change('Chèn ô', doc.wb.cur, 'sheet', () => shiftCells(doc, rg, v.m === 'right' ? 'right' : 'down', true));
+    doc.change('Chèn ô', doc.wb.cur, 'book', () => shiftCells(doc, rg, v.m === 'right' ? 'right' : 'down', true));
   });
 }
 export function deleteDialog(doc) {
@@ -245,7 +263,7 @@ export function deleteDialog(doc) {
   formDlg('Xóa', [{ key: 'm', type: 'radio', value: 'up', options: [['left', 'Dịch ô sang trái'], ['up', 'Dịch ô lên trên'], ['row', 'Toàn bộ hàng'], ['col', 'Toàn bộ cột']] }], { width: 320 }).then(v => {
     if (!v) return;
     if (v.m === 'row') return deleteSelRows(doc); if (v.m === 'col') return deleteSelCols(doc);
-    doc.change('Xóa ô', doc.wb.cur, 'sheet', () => shiftCells(doc, rg, v.m === 'left' ? 'right' : 'down', false));
+    doc.change('Xóa ô', doc.wb.cur, 'book', () => shiftCells(doc, rg, v.m === 'left' ? 'right' : 'down', false));
   });
 }
 export function hideRows(doc, v) { const s = doc.wb.cur; doc.change(v ? 'Ẩn hàng' : 'Bỏ ẩn hàng', s, 'props', () => selRanges(doc).forEach(rg => { const R = clipRange(s, rg); for (let r = R.r1; r <= R.r2; r++) { if (v) s.hiddenR[r] = true; else { delete s.hiddenR[r]; if (s.rowH[r] === 0) delete s.rowH[r]; } } })); }
@@ -287,7 +305,7 @@ export async function deleteSheet(doc, s) {
 export function renameSheet(doc, s, name) {
   const old = s.name;
   doc.change('Đổi tên trang tính', s, 'book', () => {
-    s.name = name;
+    s.name = name; (doc.wb._ops = doc.wb._ops || []).push({ k: 'ren', from: old, to: name });
     const q = n => /^[A-Za-z_][\w.]*$/.test(n) ? n : "'" + n.replace(/'/g, "''") + "'";
     doc.wb.sheets.forEach(sh => sh.cells.forEach(x => { if (x.f) x.f = x.f.split(q(old) + '!').join(q(name) + '!').split("'" + old + "'!").join(q(name) + '!'); }));
   });
@@ -867,6 +885,7 @@ export function findDialog(doc, replaceMode) {
   const mc = h('input', { type: 'checkbox' }), whole = h('input', { type: 'checkbox' }), inF = h('select.inp.small', h('option', { value: 'v' }, 'Giá trị'), h('option', { value: 'f' }, 'Công thức'), h('option', { value: 'n' }, 'Chú thích'));
   const scope = h('select.inp.small', h('option', { value: 's' }, 'Trang tính'), h('option', { value: 'w' }, 'Sổ làm việc'));
   const results = h('div.find-results');
+  scope.addEventListener('change', () => { if (scope.value === 'w' && doc.loadAll) doc.loadAll(); });   // v0.2.1: tìm cả ở những trang chưa mở
   const body = h('div.form', h('label.lbl', 'Tìm gì:'), fi, replaceMode ? h('div', h('label.lbl', 'Thay bằng:'), ri) : null,
     h('div.form-row.inline', h('label.lbl', 'Trong:'), scope), h('div.form-row.inline', h('label.lbl', 'Tìm trong:'), inF),
     h('label.chk', mc, h('span', 'Khớp chữ hoa/thường')), h('label.chk', whole, h('span', 'Khớp toàn bộ nội dung ô')), results);

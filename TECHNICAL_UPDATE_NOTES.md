@@ -6,6 +6,113 @@ Chủ dự án yêu cầu tạo và duy trì tài liệu này ngày 25/10/2026. 
 
 ---
 
+## v0.2.1 — 26/12/2026 (Claude + Google Antigravity `/swarm`)
+
+**Người thực hiện:** Claude (`src\src`: lưu tệp, Excel, phần dùng chung, trình chiếu, Android, tài liệu, phát hành) và Google Antigravity (đồng bộ repo tham chiếu, nhóm lệnh ribbon P1/P2 của Word/Excel/PowerPoint, Windows, so sánh với MS Office). Chủ dự án bỏ GitHub Copilot khỏi phiên này. Phân công: `v021\coord\PHAN_CONG_SWARM.md`; nhật ký: `TIEN_DO_claude.md`, `TIEN_DO_antigravity.md`.
+**Quyết định đã chốt (26/12/2026):** giữ cách chia bộ cài của v0.2.0; `Test Office` là tài liệu thật, không đăng; chỉ xóa bản cũ sau khi GitHub đã đủ và chủ dự án duyệt danh sách.
+
+### A. Nhật ký thay đổi
+| Thời gian | Hạng mục | Lỗi / thay đổi | Tệp | Kiểm thử |
+|---|---|---|---|---|
+| 26/12 11:34 | Excel tính chậm | 123.860 công thức > 45 s → 2,7 s: bộ đệm cột, chỉ mục dò tìm, tính tăng dần theo đồ thị phụ thuộc, giữ giá trị đã lưu | `excel/formula.js`, `functions.js`, `calcgraph.js` (mới), `xlsx.js` | so tính tăng dần với tính lại toàn bộ 7/7 |
+| 26/12 12:25 | Tính năng chỉ báo "thành công" mà không chạy (0.2.0): Solver, Lịch sử phiên bản, Thuộc tính tài liệu, Tự sửa lỗi | Viết lại | `core/solver.js`, `versions.js`, `docinfo.js`, `suites.js` | tự kiểm tra kiểm kết quả thật |
+| 26/12 12:25 | SmartArt, Đọc to | Mới | `core/smartart.js`, `readaloud.js` | tự kiểm tra |
+| 26/12 12:25 | Lệnh Excel P1/P2 (Antigravity A6) | Slicer, Timeline, 8 biểu đồ, hộp kiểm, Lọc nâng cao, Kịch bản, Bảng dữ liệu… | `excel/*`, `core/ui_layout.json` | 116/116 lúc ghép |
+| 26/12 12:25 | **Mất dữ liệu khi lưu (có từ 0.2.0)** | Phương trình, biểu đồ, hình, ảnh blob, điều khiển biểu mẫu | `math/omml_out.js`, `core/chartpart.js`, `word/drawx.js`, `excel/drawsp.js`, `excel/keepparts.js` | mở bằng Office qua COM |
+| 26/12 12:53 | **PowerPoint lưu vào gói gốc** | Mẫu trang, nền, ghi chú, chú thích, phương tiện, trang ẩn, khổ trang giữ nguyên | `ppt/pkg.js`, `ppt/cmd021.js` | PowerPoint COM |
+| 26/12 12:53 | **Word lưu vào gói gốc**; kiểu và đánh số thật | — | `word/pkg.js`, `word/wstyle.js`, `word/mail021.js` | Word COM: 8 tệp × 3 cách lưu, giống bản gốc về số trang, đoạn, phần, bảng, ảnh, trường |
+| 26/12 13:05 | Hình tự do, hợp nhất, sửa điểm, mực thành hình, Ngăn Chọn, Bảng tạm, chữ ký, kiểm tra tương thích | Mới | `core/geom.js`, `core/draw021.js`, `word/wink.js` | tự kiểm tra |
+| 26/12 13:10 | Excel từ chối tệp có ảnh nền trang tính | Quan hệ ghi sai `Type` | `excel/keepparts.js` | Excel COM |
+| 26/12 13:33 | **Excel lưu vào gói gốc** | Phần không sửa giữ nguyên từng byte; ảnh, biểu đồ, bảng, chú thích, vùng tên đi theo khi chèn/xóa hàng cột, đổi tên trang; hoàn tác không còn mất trang chưa mở | `excel/xpkg.js`, `excel/xlsx.js` | xem mục B |
+| 26/12 13:33 | Mở sổ 15,8 MB: 46 s → 28 s | Dò lại cả khối công thức cho từng trang (19 s) → gom tên trang một lần | `excel/xlsx.js` | hồ sơ CPU trước/sau |
+| 26/12 13:33 | Biểu đồ đường mất nét nối trong LibreOffice | Ghi màu từng chuỗi | `core/chartpart.js` | tự kiểm tra |
+| 26/12 13:50 | **Diễn giả hai màn hình và bàn rê ảo trước đây chỉ là hình thức** | Viết lại; chiếu qua `android.app.Presentation` và cửa sổ trên màn hình phụ Windows; bỏ 1.590 dòng DeX cũ | `ppt/extshow.js`, `SecondScreen.java`, `Launcher.cs`, `core/dex.js` | tự kiểm tra; thiết bị: mục C |
+| 26/12 13:50 | Phương trình: chữ dự phòng dễ đọc; ô giữ chỗ trống không hiện khi trình chiếu | — | `math/omml_out.js`, `ppt/cmds.js` | tự kiểm tra |
+| 26/12 13:50 | **Macro Insert/Delete và "Chèn ô / Xóa ô" không dời công thức** | Dùng chung một đường xử lý; chỉ dời tham chiếu nằm trọn trong dải bị dịch | `excel/cmds.js`, `excel.js`, `formula.js`, `xpkg.js`, `vba/objects.js` | tự kiểm tra; 8 sổ mở bằng Excel |
+| 26/12 13:58 | **Excel không mở được sổ có LET/LAMBDA do ứng dụng lưu**; công thức mảng ghi như công thức thường | Thêm tiền tố `_xlpm.`, `_xleta.`; ghi `t="array" cm="1"`; toán tử `@` và `A1#` | `excel/fxsave.js` (mới), `formula.js`, `xlsx.js` | 52 công thức mẫu mở bằng Excel: 51 mở được và cho giá trị bằng nhau; còn lại `MAXIFS({1,2};…)` vốn không hợp lệ trong Excel |
+| 26/12 14:02 | `ISNUMBER(lỗi)` ra `#VALUE!`; SUMIF với mã số có số 0 đầu; YEARFRAC với ô trống, ngày dạng chữ | — | `excel/functions.js`, `formula.js` | tính lại 4 sổ nội bộ, xem mục B |
+| 26/12 14:17 | Android 6 không hiện nút ☰, sai lề trang | WebView cũ (Chrome < 69) không hiểu `env()` nên bỏ cả khai báo; ghi thêm giá trị tĩnh phía trước cho profile legacy và universal | `tools/build.js` | xem mục E |
+| 26/12 14:20 | Android 6: không đọc được thuộc tính tài liệu, không tự sửa lỗi khi gõ | Chrome 44 tìm thẻ XML theo tên không có tiền tố; đặt con trỏ trước dấu cách cuối dòng | `core/docinfo.js`, `word/cmds.js` | tự kiểm tra trên máy ảo Android 6, xem mục E |
+
+### B. Kiểm thử lưu tệp (Claude, Microsoft Office 16 trên cùng máy)
+| Nhóm tệp | Cách kiểm | Kết quả |
+|---|---|---|
+| Tự kiểm tra (Chrome không giao diện) | `v021\test\build_and_test.sh` | 133/133 |
+| 8 sổ Excel công khai × 4 kiểu lưu (không sửa, có sửa, chèn hàng, hoàn tác) | mở bằng Excel | Đạt cả 8. `Excel-06` ban đầu không mở được ngay cả bản gốc vì `MAXIFS` dùng mảng hằng; đã sửa tệp thử |
+| 8 sổ công khai lưu nguyên trạng | so từng ô công thức, chữ hiển thị, kiểu bằng Excel | Lệch 0 ở cả 8. Mỗi trang chỉ so khoảng 400 ô đầu, nên sổ 30.000 dòng mới được so một phần |
+| 4 sổ nội bộ, 155.484 công thức | tính lại toàn bộ, so với giá trị Excel đã lưu trong tệp | Lệch 1.574 ô: 1.569 ô phụ thuộc `TODAY()`, 5 ô mà Excel cũng lưu là lỗi |
+| 3 sổ macro khoảng 1 MB và 2 sổ 6,9 MB, 11 MB (nội bộ) × 4 kiểu lưu | mở bằng Excel | Đạt |
+| Sổ 15,8 MB, 144 trang (nội bộ) × 4 kiểu lưu | mở bằng Excel; so danh sách phần trong gói | Đạt cả 4; đủ 144 trang, 175 tên; chỉ bỏ `calcChain.xml` (Excel tự tạo lại). Mở 28 s, lưu 47 s (đo lúc máy đang chạy việc khác) |
+| 15 tệp Word/PowerPoint nội bộ | so nội dung trước và sau khi lưu | 15/15 khớp |
+
+Các số đo 13:41 trở về trước dùng bản dựng cũ; bản phát hành dựng lại sau 14:05.
+
+### C. Trạng thái từng mục — sheet *Office Feature Check* (v0.2.1)
+"TKT" = bộ tự kiểm tra tích hợp 133 mục. Kết quả trên thiết bị nằm ở mục E.
+
+| # | Yêu cầu | Trạng thái v0.2.1 | Bằng chứng / giới hạn |
+|---|---|---|---|
+| 1 | Sheet Office Apps Creat & Update | Xong phần làm được | Bảng D |
+| 2 | Tên "Yomi-Office Open Source" | Đạt | aapt: nhãn trên 9 APK; TKT |
+| 3 | Rà sheet Project GitHub | Một phần | Antigravity đồng bộ repo tham chiếu (`v021\coord\REF_DONE.txt`); không đọc hết từng dòng mã của mọi repo |
+| 4 | App Feature Set ổn định, offline | Đạt | TKT chạy không cần mạng |
+| 5 | Word, Excel, PowerPoint ổn định | Đạt, có sửa lớn | Lưu vào gói gốc; mục B |
+| 6, 11 | Hàm Excel | Đạt | 535 hàm (đối chiếu ở v0.1.9); bản này sửa lưu LET/LAMBDA, công thức mảng, `@`, `A1#`; tính lại 155.484 công thức |
+| 7, 16 | Bộ LibreOffice, OpenOffice, Google, OnlyOffice, WPS, Apache, Craft | Một phần | Engine Native là LibreOffice; WPS và Google đóng nguồn, chỉ có tính năng tương đương |
+| 8 | MathType | Đạt | Phương trình ghi thành OMML mở được bằng Office; MathType đóng nguồn |
+| 9 | So với Office trên máy, bổ sung thiếu | Xong nhóm lệnh P1/P2 | Còn thiếu: nhúng phông, chèn OLE, Ink to Math, quản lý Bổ trợ, 3D |
+| 10 | Con trỏ chuột | Đạt | Giữ bản v0.1.7; bàn rê ảo viết lại |
+| 12, 20, 31 | A.I, ba cách dùng, lưu khóa API | Đạt trong TKT | Chế độ không đăng nhập phụ thuộc trang A.I, không vượt captcha |
+| 13 | Ảnh Office Screen | Dùng bản đối chiếu 90 ảnh của v0.1.9 | Bản này bổ sung lệnh còn thiếu theo Office 16 trên máy; không mở lại tài liệu ảnh |
+| 14 | Đầy đủ và offline | Đạt, trừ các mục thiếu ở #9 | TKT |
+| 15 | Undo/Redo, AutoSave, chọn nhiều ô | Đạt, có sửa | Hoàn tác cả sổ không còn mất trang chưa mở |
+| 17 | OOXML, ODF, Craft | Đạt, có sửa | Mục B; khứ hồi .odt/.ods/.odp trong TKT |
+| 18 | Tương thích Microsoft Office | Đạt phần đã kiểm | Mục B, Office 16; chưa thử các đời Office khác |
+| 19 | VBA & Macro | Đạt, có sửa | Insert/Delete dời công thức; 3 sổ .xlsm nội bộ mở lại bằng Excel |
+| 21 | Cập nhật phần mềm | Đạt trong TKT | Nguồn chính GitHub Releases |
+| 22 | CamScanner | Đạt trong TKT | — |
+| 23, 27 | PDF và giao diện trình đọc | Giữ nguyên, đạt trong TKT | Không mở lại tài liệu ảnh ở bản này |
+| 24 | Giao diện | Đạt | Thêm công tắc Tự động lưu, thanh truy cập nhanh |
+| 25 | Tách trang, chia trang, thước | Đạt trong TKT | Thêm ngắt phần, đầu/chân trang riêng, thước vẽ |
+| 26 | Cloud và sửa chung | Một phần | Đồng bộ kiểm bằng máy chủ giả lập; sửa chung thời gian thực cần OAuth Client ID của chủ dự án |
+| 28 | Quét tệp trên máy | Đạt | Note 9: 123 tệp |
+| 29 | Test Office so với MS Office | Đạt, có khác biệt | Mở cạnh nhau với Microsoft Office 16: 22/23 tệp mở bằng trình xem Native, phần hiện trên màn hình khớp nội dung; so bằng mắt trang đầu, không so từng trang. Một bảng tính 6,9 MB trình xem Native không mở được (đã có từ 0.1.9), mở thường thì hiện đúng trong khung chỉnh sửa. Ảnh chỉ lưu nội bộ |
+| 30 | Liên kết nhiều sheet, nhiều sổ | Đạt, có sửa | Tham chiếu tới trang chưa mở |
+| 32 | AirDrop, QuickShare | Giới hạn | AirDrop là giao thức của Apple; dùng Quick Share, chia sẻ mạng nội bộ |
+| 33 | DeX, chiếu TV | Đạt trên Note 9 với màn hình phụ mô phỏng 1920×1080: trang chiếu hiện trên màn phụ, máy hiện trang kế tiếp và ghi chú. "Màn hình chính TV" mở cùng màn DeX Desktop | Chưa chụp được TV thật (cần nối cáp) |
+
+### D. Trạng thái — sheet *Office Apps Creat & Update* (v0.2.1)
+| Yêu cầu | Trạng thái | Ghi chú |
+|---|---|---|
+| Tệp Microsoft Office chưa tương thích, hiển thị đúng | **Sửa lớn** | Lưu vào gói gốc cho cả ba ứng dụng |
+| Lỗi con trỏ chuột Excel | Giữ bản sửa v0.1.7 | — |
+| Đồng nhất WebView và Native | Giữ v0.1.7 | — |
+| Menu dưới nút ☰ | Giữ v0.1.9 | — |
+| Tích hợp mọi tính năng các bộ Office | Một phần | Xem #7, #9 |
+| Bộ PowerPoint Animation | Có bổ sung | Sao chép hiệu ứng, thứ tự, độ trễ; phát từng bước khi trình chiếu hai màn hình |
+| Logo Yomi, Free Claude Code, Cập nhật phần mềm | Giữ v0.1.8 | — |
+| ReadMe, nút Download, Trang chủ, Chính sách | Cập nhật theo v0.2.1 | Phần phát hành |
+
+### E. Thiết bị và Windows
+| Thiết bị | Bộ cài | Kết quả | Ghi chú |
+|---|---|---|---|
+| Samsung Galaxy Note 9 (SM-N960N, Android 10, máy thật) | Android10plus-arm64-v8a | 35 đạt, 0 lỗi | Tự kiểm tra 133/133; quét 123 tệp; mở đủ bộ tệp công khai, đã xem từng ảnh; DeX, màn hình phụ; video 4,2 MB. Lượt đầu (13:49) bỏ kết quả vì ảnh bị màn "Bảo vệ tránh chạm vô tình" che |
+| Máy ảo Android 6.0 (API 23, x86_64, WebView Chrome 44) | Android6-7-x86_64 (đóng gói 14:24) | 32 đạt, 0 lỗi | Tự kiểm tra 133/133 (trước khi sửa: 131/133); đã xem ảnh từng tệp; nút ☰ hiện lại; video 4,8 MB |
+| Máy ảo Android 10 (API 29, x86_64) | Android10plus-x86_64 | 32 đạt, 0 lỗi | Tự kiểm tra 133/133; đã xem ảnh từng tệp; video 5,2 MB |
+| Máy ảo Android 14 (API 34, x86_64) + màn hình phụ mô phỏng | Android10plus-x86_64 | 35 đạt, 0 lỗi | Tự kiểm tra 133/133; video 5,2 MB; đã xem ảnh từng tệp, chế độ Diễn giả và màn DeX Desktop |
+
+### E2. Windows (máy thật Windows 11 x64)
+
+| Bản | Cách thử | Kết quả |
+|---|---|---|
+| Win7-8.1 x64/x86, Win10-11 x64/x86, Universal | portable, .msi, Setup.exe: cài im lặng, chạy, đọc phiên bản qua API, gỡ | 25 đạt, 0 lỗi. ARM64 chỉ kiểm nội dung gói. Chưa chạy trên Windows 7 thật |
+| Win7-8.1 x64 (tính năng) | tự kiểm tra trong bản cài, mở Word/Excel/PowerPoint, chụp ảnh, video | 133/133. Lượt đầu 15:16 bỏ kết quả vì dùng nhầm bản 0.2.0 còn trong thư mục tạm; đã sửa kịch bản để dừng nếu sai phiên bản |
+| Công cụ PDF (`test/pdf_tools_e2e.js`) | bấm nút thật với tệp công khai | Ghép 2 tệp được 3 trang; PDF sang 3 ảnh; trích 11 ảnh; ảnh sang PDF; OCR tiếng Việt đọc đúng |
+<!-- V021_WIN -->
+Bản Android 6-9 đóng gói lại lúc 14:24 với ba sửa cho WebView cũ. Bản Android 10+ và Windows giữ mã 14:05: các sửa này chỉ có tác dụng trên WebView cũ. Trình xem Native (LibreOffice) không chạy hàm VBA tự định nghĩa nên ô đó hiện `#VALUE!`; mở bằng giao diện Chỉnh sửa thì tính được.
+
+---
+
 ## v0.2.0 — 07/12/2026 (Claude + Google Antigravity `/swarm`)
 
 **Người thực hiện:** Claude (giao diện dùng chung `src\src` trừ `word\**`, Excel, PowerPoint, A.I, Android, tài liệu, phát hành) và Google Antigravity (runner, đồng bộ 289 repo tham chiếu `v020_refs`, đối chiếu ribbon MS Office 16, phần Word `src\src\word\**`, Windows host + bộ cài, kiểm thử Windows). Phân công: `v020\coord\PHAN_CONG_SWARM.md`. Nhật ký chi tiết từng bước: `v020\coord\TIEN_DO_claude.md`, `TIEN_DO_antigravity.md`; lưu tự động 5 phút/lần: `TIEN_DO_HIEN_TAI.md`, `CHECKPOINT_LOG.md`, `v020\checkpoints\`.

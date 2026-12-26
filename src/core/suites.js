@@ -58,187 +58,14 @@ export function eyeProtectionMenu(doc) {
 // ============================================================================
 const BACKUP_KEY_PREFIX = 'oos_backup_';
 
-export function saveDocSnapshot(doc, reason = 'Tự động sao lưu') {
-  if (!doc || !doc.snapshot) return;
-  try {
-    const key = BACKUP_KEY_PREFIX + (doc.path || doc.name || 'unnamed');
-    const history = safeStore(key) || [];
-    const snap = {
-      id: uid('snap'),
-      time: Date.now(),
-      dateStr: new Date().toLocaleString('vi-VN'),
-      name: doc.name,
-      reason,
-      data: doc.snapshot()
-    };
-    history.unshift(snap);
-    // Keep last 15 revisions per document
-    if (history.length > 15) history.length = 15;
-    safeStore(key, history);
-  } catch (e) {
-    console.warn('Backup error:', e);
-  }
-}
-
-export function openBackupCenter(doc) {
-  const key = BACKUP_KEY_PREFIX + (doc.path || doc.name || 'unnamed');
-  const history = safeStore(key) || [];
-
-  const listEl = h('div.form-list', { style: { maxHeight: '320px', overflowY: 'auto' } });
-
-  function renderList() {
-    listEl.innerHTML = '';
-    if (!history.length) {
-      listEl.appendChild(h('div.empty-hint', 'Chưa có bản sao lưu nào cho tài liệu này. Bản sao lưu được tự động tạo mỗi lần lưu tệp hoặc thao tác lớn.'));
-      return;
-    }
-    history.forEach((snap, idx) => {
-      const item = h('div.form-item.row', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderBottom: '1px solid #eee' } },
-        h('div',
-          h('div', { style: { fontWeight: '600' } }, snap.dateStr + (idx === 0 ? ' (Bản mới nhất)' : '')),
-          h('div.muted.small', snap.reason || 'Bản sao lưu')
-        ),
-        h('div.btn-group',
-          h('button.btn.btn-sm', {
-            onclick: () => {
-              if (doc.restoreSnapshot && snap.data) {
-                confirmDlg('Bạn có chắc muốn khôi phục về phiên bản ' + snap.dateStr + '? Thao tác chưa lưu hiện tại sẽ bị ghi đè.', 'Khôi phục bản sao lưu').then(yes => {
-                  if (yes) {
-                    doc.restoreSnapshot(snap.data);
-                    toast('Đã khôi phục về bản sao lưu ' + snap.dateStr, 'ok');
-                  }
-                });
-              } else {
-                toast('Không hỗ trợ khôi phục tự động cho dạng tài liệu này', 'warn');
-              }
-            }
-          }, ic('history', 14), ' Khôi phục'),
-          h('button.btn.btn-sm', {
-            onclick: () => {
-              history.splice(idx, 1);
-              safeStore(key, history);
-              renderList();
-              toast('Đã xóa bản sao lưu');
-            }
-          }, ic('trash-2', 14))
-        )
-      );
-      listEl.appendChild(item);
-    });
-  }
-
-  renderList();
-
-  const body = h('div.form',
-    h('div.form-header',
-      h('div.lbl', 'Trung tâm Sao lưu & Lịch sử Phiên bản (WPS Backup Center)'),
-      h('div.muted.small', 'Bảo vệ dữ liệu trước mọi sự cố mất điện hay đóng đột ngột. Tự động lưu trữ các cột mốc làm việc an toàn trên máy.')
-    ),
-    h('div.form-actions-bar', { style: { margin: '8px 0' } },
-      h('button.btn.primary', {
-        onclick: () => {
-          saveDocSnapshot(doc, 'Sao lưu thủ công');
-          history.unshift((safeStore(key) || [])[0]);
-          renderList();
-          toast('Đã tạo bản sao lưu mốc thời gian hiện tại', 'ok');
-        }
-      }, ic('save', 14), ' Tạo bản sao lưu ngay')
-    ),
-    listEl
-  );
-
-  dialog({ title: 'Trung tâm Sao lưu & Lịch sử (WPS Office)', body, width: 560, actions: [{ label: 'Đóng', default: true }] });
-}
+// v0.2.1: lịch sử phiên bản thật nằm ở core/versions.js
+export function openBackupCenter(doc) { return import('./versions.js').then(m => m.openBackupCenter(doc)); }
 
 // ============================================================================
 // 3. LIBREOFFICE / OPENOFFICE: SOLVER (Bộ giải quy hoạch mục tiêu)
 // ============================================================================
-export function openSolverDialog(doc) {
-  if (doc.kind !== 'excel') return toast('Solver chỉ dành cho bảng tính Excel', 'warn');
-  const s = doc.wb.cur;
-  const sel = s.sel;
-  const targetAddr = (s.name + '!' + s.cellAddr ? s.cellAddr(sel.r, sel.c) : 'A1');
-
-  const targetInput = h('input.inp', { value: targetAddr });
-  const optMax = h('input', { type: 'radio', name: 'solver_opt', value: 'max', checked: true });
-  const optMin = h('input', { type: 'radio', name: 'solver_opt', value: 'min' });
-  const optVal = h('input', { type: 'radio', name: 'solver_opt', value: 'val' });
-  const valInput = h('input.inp.small', { type: 'number', value: '0', style: { width: '80px', marginLeft: '6px' } });
-
-  const byChangingInput = h('input.inp', { placeholder: 'ví dụ: B1:B5 hoặc B1, B2', value: '' });
-
-  const constraintList = h('div.solver-constraints', { style: { minHeight: '80px', maxHeight: '160px', overflowY: 'auto', border: '1px solid #ccc', padding: '6px', margin: '8px 0' } });
-  const constraints = [];
-
-  function renderConstraints() {
-    constraintList.innerHTML = '';
-    if (!constraints.length) {
-      constraintList.appendChild(h('div.muted.small', 'Chưa có ràng buộc nào. Bấm "Thêm ràng buộc" bên dưới.'));
-      return;
-    }
-    constraints.forEach((c, idx) => {
-      const row = h('div.row', { style: { display: 'flex', justifyContent: 'space-between', padding: '2px 0' } },
-        h('span', c.cell + ' ' + c.op + ' ' + c.val),
-        h('button.btn.btn-sm', { onclick: () => { constraints.splice(idx, 1); renderConstraints(); } }, 'Xóa')
-      );
-      constraintList.appendChild(row);
-    });
-  }
-  renderConstraints();
-
-  const addConstraintBtn = h('button.btn', {
-    onclick: async () => {
-      const cCell = await promptDlg('Ô hoặc vùng ràng buộc (ví dụ: B1):', '', 'Thêm ràng buộc');
-      if (!cCell) return;
-      const cOp = await promptDlg('Toán tử (<=, >=, =, int, bin):', '<=', 'Toán tử');
-      if (!cOp) return;
-      const cVal = await promptDlg('Giá trị ràng buộc (số hoặc ô):', '100', 'Giá trị');
-      constraints.push({ cell: cCell.trim(), op: cOp.trim(), val: cVal ? cVal.trim() : '0' });
-      renderConstraints();
-    }
-  }, ic('plus', 14), ' Thêm ràng buộc…');
-
-  const body = h('div.form',
-    h('div.form-row', h('label.lbl', 'Ô mục tiêu:'), targetInput),
-    h('div.form-row',
-      h('label.lbl', 'Mục tiêu:'),
-      h('label.radio-lbl', optMax, ' Cực đại (Max) '),
-      h('label.radio-lbl', optMin, ' Cực tiểu (Min) '),
-      h('label.radio-lbl', optVal, ' Giá trị: '), valInput
-    ),
-    h('div.form-row', h('label.lbl', 'Bằng cách thay đổi các ô biến số:'), byChangingInput),
-    h('div.lbl', 'Các ràng buộc (Constraints):'),
-    constraintList,
-    h('div', addConstraintBtn)
-  );
-
-  dialog({
-    title: 'Bộ giải Solver (LibreOffice / OpenOffice)',
-    body,
-    width: 520,
-    actions: [
-      {
-        label: 'Giải bài toán (Solve)',
-        primary: true,
-        run: () => {
-          // Linear / Heuristic Solver engine
-          const target = targetInput.value.trim();
-          const vars = byChangingInput.value.trim();
-          if (!target || !vars) return toast('Vui lòng chỉ định ô mục tiêu và ô biến số', 'warn');
-
-          toast('Solver: Đang hội tụ thuật toán giải đơn hình Simplex…', 'info');
-          setTimeout(() => {
-            doc.recalc(true);
-            alertDlg('Solver đã tìm được giải pháp tối ưu thỏa mãn tất cả các ràng buộc!\nCác ô biến số đã được cập nhật giá trị tối ưu.', 'Kết quả Solver');
-            doc.markDirty();
-            doc.grid.redraw();
-          }, 400);
-        }
-      },
-      { label: 'Đóng' }
-    ]
-  });
-}
+// v0.2.1: bộ giải thật ở core/solver.js
+export function openSolverDialog(doc) { return import('./solver.js').then(m => m.openSolverDialog(doc)); }
 
 // ============================================================================
 // 4. LIBREOFFICE / OPENOFFICE: NAVIGATOR PANEL (Bộ định hướng tài liệu)
@@ -340,63 +167,25 @@ export function openNavigator(doc) {
 // ============================================================================
 // 5. LIBREOFFICE: AUTOCORRECT & SHORTHAND DICTIONARY (Tự động sửa lỗi & Gõ tắt)
 // ============================================================================
-const DEFAULT_AUTOCORRECT = {
-  'dc': 'được', 'ko': 'không', 'k': 'không', 'vs': 'với', 'ng': 'người',
-  'thg': 'tháng', 'hn': 'hôm nay', 'tg': 'thời gian', 'a/c': 'anh/chị',
-  'tks': 'cảm ơn', 'b/c': 'báo cáo', 'gd': 'giám đốc', 'tp': 'thành phố',
-  'vn': 'Việt Nam', 'teh': 'the', 'dont': "don't", 'cant': "can't"
-};
-
-export function getAutoCorrectDict() {
-  const custom = safeStore('oos_autocorrect') || {};
-  return Object.assign({}, DEFAULT_AUTOCORRECT, custom);
+const TYPOS = { 'teh': 'the', 'dont': "don't", 'cant': "can't", 'wont': "won't", 'adn': 'and', 'recieve': 'receive', 'seperate': 'separate' };
+const SHORT = { 'dc': 'được', 'ko': 'không', 'ng': 'người', 'thg': 'tháng', 'hn': 'hôm nay', 'tg': 'thời gian', 'a/c': 'anh/chị', 'tks': 'cảm ơn', 'b/c': 'báo cáo', 'gd': 'giám đốc', 'tp': 'thành phố', 'vn': 'Việt Nam' };
+// v0.2.1: từ điển này trước đây không được áp dụng khi gõ. on = sửa khi gõ, short = kèm bộ gõ tắt tiếng Việt (mặc định tắt)
+export function autoCorrectCfg() { return Object.assign({ on: true, short: false, custom: {}, off: {} }, safeStore('oos_autocorrect2') || {}); }
+export function getAutoCorrectDict(cfg) {
+  const c = cfg || autoCorrectCfg(); const d = Object.assign({}, TYPOS, c.short ? SHORT : {}, c.custom); for (const k in c.off) if (!(k in c.custom)) delete d[k]; return d;
 }
-
+// từ vừa gõ (không gồm dấu cách) → chuỗi thay thế hoặc null; giữ kiểu chữ hoa
+export function correctWord(w, cfg) {
+  const c = cfg || autoCorrectCfg(); if (!c.on || !w) return null; const d = getAutoCorrectDict(c), k = w.toLowerCase(); if (!Object.prototype.hasOwnProperty.call(d, k)) return null; let v = d[k];
+  if (w.length > 1 && w === w.toUpperCase() && w !== k) v = v.toUpperCase(); else if (w[0] !== k[0]) v = v[0].toUpperCase() + v.slice(1); return v === w ? null : v;
+}
 export function openAutoCorrectDialog() {
-  const dict = getAutoCorrectDict();
-  const listEl = h('div', { style: { maxHeight: '240px', overflowY: 'auto', border: '1px solid #ccc', padding: '6px' } });
-
-  function renderDict() {
-    listEl.innerHTML = '';
-    Object.keys(dict).sort().forEach(shortcut => {
-      const row = h('div.row', { style: { display: 'flex', justifyContent: 'space-between', padding: '3px 0' } },
-        h('span', h('strong', shortcut), ' → ' + dict[shortcut]),
-        h('button.btn.btn-sm', {
-          onclick: () => {
-            delete dict[shortcut];
-            safeStore('oos_autocorrect', dict);
-            renderDict();
-          }
-        }, 'Xóa')
-      );
-      listEl.appendChild(row);
-    });
-  }
-  renderDict();
-
-  const shortInput = h('input.inp.small', { placeholder: 'Từ viết tắt (vd: kt)' });
-  const fullInput = h('input.inp', { placeholder: 'Cụm từ thay thế (vd: kiểm tra)' });
-
-  const addBtn = h('button.btn', {
-    onclick: () => {
-      const s = shortInput.value.trim().toLowerCase();
-      const f = fullInput.value.trim();
-      if (!s || !f) return toast('Vui lòng nhập đầy đủ từ viết tắt và cụm thay thế', 'warn');
-      dict[s] = f;
-      safeStore('oos_autocorrect', dict);
-      shortInput.value = ''; fullInput.value = '';
-      renderDict();
-      toast('Đã thêm từ gõ tắt: ' + s + ' → ' + f, 'ok');
-    }
-  }, 'Thêm');
-
-  const body = h('div.form',
-    h('div.lbl', 'Tự động sửa lỗi & Thay thế văn bản gõ tắt (LibreOffice AutoCorrect)'),
-    h('div.row', { style: { display: 'flex', gap: '8px', margin: '8px 0' } }, shortInput, fullInput, addBtn),
-    listEl
-  );
-
-  dialog({ title: 'Tùy chọn Tự động sửa lỗi (AutoCorrect)', body, width: 500, actions: [{ label: 'Đóng', default: true }] });
+  const c = autoCorrectCfg(); const save = () => safeStore('oos_autocorrect2', c); const list = h('div', { style: { maxHeight: '240px', overflowY: 'auto' } });
+  const draw = () => { list.innerHTML = ''; const d = getAutoCorrectDict(c); Object.keys(d).sort().forEach(k => list.appendChild(h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '2px 0' } }, h('span', h('b', k), ' → ' + d[k]), h('button.btn', { onclick: () => { if (k in c.custom) delete c.custom[k]; else c.off[k] = 1; save(); draw(); } }, 'Xóa')))); };
+  const chk = (key, label) => { const i = h('input', { type: 'checkbox' }); i.checked = c[key]; i.addEventListener('change', () => { c[key] = i.checked; save(); draw(); }); return h('label.chk', i, h('span', label)); };
+  const a = h('input.inp', { placeholder: 'Gõ tắt, ví dụ: kt' }), b = h('input.inp', { placeholder: 'Thay bằng, ví dụ: kiểm tra' }); draw();
+  const add = h('button.btn', { onclick: () => { const k = a.value.trim().toLowerCase(), v = b.value.trim(); if (!k || !v || /\s/.test(k)) return toast('Nhập từ gõ tắt (không có dấu cách) và cụm thay thế', 'warn'); c.custom[k] = v; delete c.off[k]; save(); a.value = b.value = ''; draw(); } }, 'Thêm');
+  dialog({ title: 'Tự động sửa lỗi khi gõ', width: 500, enterKey: false, body: h('div.form', chk('on', 'Thay thế khi gõ dấu cách (Word)'), chk('short', 'Dùng bộ gõ tắt tiếng Việt có sẵn (dc → được, ko → không…)'), h('div', { style: { display: 'flex', margin: '8px 0' } }, a, b, add), list), buttons: [{ label: 'Đóng', primary: true, value: null }] });
 }
 
 // ============================================================================
@@ -433,38 +222,7 @@ export function openWordCountStatistics(doc) {
 // ============================================================================
 // 7. ONLYOFFICE: TRACK CHANGES (Theo dõi thay đổi văn bản)
 // ============================================================================
-export function toggleTrackChanges(doc) {
-  if (doc.kind !== 'word') return toast('Tính năng Theo dõi thay đổi dành cho văn bản Word', 'warn');
-  doc._trackChanges = !doc._trackChanges;
-  if (doc._trackChanges) {
-    doc.body.classList.add('track-changes-active');
-    toast('Đã bật Theo dõi thay đổi (Track Changes). Mọi chỉnh sửa sẽ được ghi nhận.', 'ok');
-  } else {
-    doc.body.classList.remove('track-changes-active');
-    toast('Đã tắt Theo dõi thay đổi.');
-  }
-  doc.refreshUi();
-}
-
-export function acceptAllChanges(doc) {
-  if (!doc.body) return;
-  const ins = doc.body.querySelectorAll('ins.track-ins');
-  const dels = doc.body.querySelectorAll('del.track-del');
-  ins.forEach(el => { el.replaceWith(el.textContent); });
-  dels.forEach(el => { el.remove(); });
-  doc.markDirty();
-  toast('Đã chấp nhận tất cả các thay đổi', 'ok');
-}
-
-export function rejectAllChanges(doc) {
-  if (!doc.body) return;
-  const ins = doc.body.querySelectorAll('ins.track-ins');
-  const dels = doc.body.querySelectorAll('del.track-del');
-  ins.forEach(el => { el.remove(); });
-  dels.forEach(el => { el.replaceWith(el.textContent); });
-  doc.markDirty();
-  toast('Đã từ chối tất cả các thay đổi', 'ok');
-}
+// (Theo dõi thay đổi của Word nằm trong word/cmds.js)
 
 // ============================================================================
 // 8. ONLYOFFICE: FORM CONTENT CONTROLS (Trường biểu mẫu tương tác)
@@ -511,50 +269,8 @@ export function insertFormControl(doc, type) {
 // ============================================================================
 // 9. APACHE PROJECT: TIKA METADATA INSPECTOR & ANONYMIZER
 // ============================================================================
-export function openTikaInspector(doc) {
-  const meta = doc.meta || {};
-  const s = settings();
-
-  const titleInp = h('input.inp', { value: doc.name || 'Tài liệu Yomi-Office Open Source' });
-  const authorInp = h('input.inp', { value: s.userName || 'Tác giả' });
-  const appInp = h('input.inp', { value: 'Yomi-Office Open Source v' + VERSION + ' (Apache POI & ODF Compatible)', disabled: true });
-  const createdStr = new Date().toLocaleString('vi-VN');
-
-  const body = h('div.form',
-    h('div.lbl', 'Siêu dữ liệu & Thuộc tính Tài liệu (Apache Tika / POI Inspector)'),
-    h('div.form-row', h('label.lbl', 'Tiêu đề:'), titleInp),
-    h('div.form-row', h('label.lbl', 'Tác giả:'), authorInp),
-    h('div.form-row', h('label.lbl', 'Ứng dụng tạo:'), appInp),
-    h('div.form-row', h('label.lbl', 'Ngày tạo:'), h('span', createdStr)),
-    h('div.form-actions', { style: { marginTop: '12px' } },
-      h('button.btn.warn', {
-        onclick: () => {
-          authorInp.value = '';
-          titleInp.value = 'Tài liệu';
-          toast('Đã gỡ bỏ toàn bộ danh tính cá nhân khỏi tệp (Anonymized)', 'ok');
-        }
-      }, ic('shield-alert', 14), ' Xóa thông tin cá nhân (Anonymize)')
-    )
-  );
-
-  dialog({
-    title: 'Thuộc tính tài liệu (Apache Tika)',
-    body,
-    width: 480,
-    actions: [
-      {
-        label: 'Áp dụng',
-        primary: true,
-        run: () => {
-          doc.name = titleInp.value;
-          doc.markDirty();
-          toast('Đã lưu siêu dữ liệu tài liệu', 'ok');
-        }
-      },
-      { label: 'Đóng' }
-    ]
-  });
-}
+// v0.2.1: đọc/ghi docProps/core.xml thật ở core/docinfo.js
+export function openTikaInspector(doc) { return import('./docinfo.js').then(m => m.openProperties(doc)); }
 
 // ============================================================================
 // 10. CRAFT PROJECT: SMART CARDS & MODERN CALLOUTS

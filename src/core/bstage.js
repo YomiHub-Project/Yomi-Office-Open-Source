@@ -204,6 +204,7 @@ export async function bsPage(shell, doc, id, close) {
       let title = t[2]; if (t[0] === 'macros') title = 'Macro: ' + (optGet('macrosAllowed') ? 'đang bật' : 'đang tắt');
       left.appendChild(tile(t[1], title, t[3], act(t[0]), 420));
     });
+    if (/^(word|excel|ppt)$/.test(doc.kind)) left.appendChild(tile('file-check', 'Kiểm tra tương thích', 'Xem nội dung nào thay đổi khi mở bằng Office 97–2003', () => import('./draw021.js').then(m => m.compatDialog(doc)), 420));
     // same properties, same order as the native editor
     const st = doc.stats ? doc.stats() : {};
     const props = h('div.ub-props', H2('Thuộc tính'));
